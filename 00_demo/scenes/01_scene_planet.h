@@ -166,8 +166,16 @@ motor_typedef( time_controller );
 
 } // namespace demos::scene_01
 
+/////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//
+/////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 namespace demos
 {
+
+//*
+//*
+//*
+
 class scene_01_planet : public iscene
 {
     motor_this_typedefs( scene_01_planet );
@@ -230,11 +238,30 @@ class scene_01_planet : public iscene
     motor::graphics::state_object_mtr_t _light_so = nullptr;
     motor::graphics::state_object_mtr_t _root_so = nullptr;
     motor::graphics::state_object_mtr_t _final_so = nullptr;
-    motor::scene::node_mtr_t _root = nullptr;
+    motor::scene::logic_group_mtr_t _root = nullptr;
 
     motor::scene::node_mtr_t _selected = nullptr;
 
     motor::collide::aabb3f_t _world_bounds;
+
+  private: // dynamic satellite objects
+
+    struct satellite_object
+    {
+        motor::string_t prefix;
+
+        motor::scene::node_mtr_t root = nullptr;
+
+        motor::wire::time_node_mtr_t gltf_node = nullptr;
+        motor::wire::inode_mtr_t merger_node = nullptr;
+        motor::format::scene_item::animations_t animations;
+    };
+    motor_typedef( satellite_object );
+
+    motor::vector< satellite_object_t > _satellites;
+
+    // just testing
+    bool_t _need_to_create_satellite = true ;
 
   private: // camera
 
@@ -353,6 +380,7 @@ class scene_01_planet : public iscene
             this_t::reinit_everything( this_t::name(), loc, oid.mmgr );
             _db->attach( loc, motor::share( _gltf_mon ) );
         }
+
         {
             _pr = motor::shared( motor::gfx::primitive_render_3d_t() );
             _pr->init( "scene.01.prim_render" );
@@ -368,6 +396,88 @@ class scene_01_planet : public iscene
         this_t::create_shadow_camera_and_framebuffer( prefix );
         this_t::init_msl_manager( prefix, mmgr );
         this_t::init_and_connect_nodes( prefix );
+    }
+
+    //**********************************************************************************************
+    void_t init_object_from_file( motor::string_in_t prefix, motor::io::location_cref_t loc,
+        motor::gfx::msl_manager_mtr_t mmgr ) noexcept
+    {
+        this_t::satellite_object_t so;
+        so.prefix = prefix;
+
+        motor::scene::logic_group_t root;
+        root.add_component( motor::shared( motor::scene::name_component_t( prefix ) ) );
+
+        // add imported scene
+        {
+            motor::scene::node_mtr_t imported_node = nullptr;
+
+            auto rs = motor::shared( motor::scene::logic_group_t() );
+
+            // make importer ready
+            {
+                motor::format::module_registry_mtr_t mod_reg =
+                    motor::format::global::register_default_modules(
+                        motor::shared( motor::format::module_registry_t(), "mod registry" ) );
+
+                // import the gltf asset.
+                {
+                    motor::property::property_sheet_t ps;
+                    ps.add_property< motor::string_t >( "base_name", prefix );
+
+                    auto item = mod_reg->import_from( loc, _db, motor::shared( std::move( ps ) ) );
+
+                    auto * ret_item = item.get();
+
+                    if( auto * scene_item =
+                            dynamic_cast< motor::format::scene_item_ptr_t >( ret_item );
+                        scene_item != nullptr )
+                    {
+                        imported_node = motor::move( scene_item->root );
+
+                        so.gltf_node = motor::move( scene_item->start_node );
+                        so.merger_node = motor::move( scene_item->merger_node );
+
+                        _start_node->then( motor::share( so.gltf_node ) );
+                        so.merger_node->then( motor::share( _end_node ) );
+
+                        so.gltf_node->borrow_time_is()->connect( motor::share( _time ) );
+
+                        so.animations = std::move( scene_item->animations );
+                    }
+                    else
+                    {
+                        motor::log::global_t::critical( "Failed to load gltf file." );
+                        std::exit( 1 );
+                    }
+
+                    ret_item->release();
+                    motor::release( motor::move( ret_item ) );
+                }
+
+                motor::release( motor::move( mod_reg ) );
+            }
+            rs->add_child( motor::move( imported_node ) );
+            root.add_child( motor::move( rs ) );
+        }
+
+        so.root = motor::shared( std::move( root ) );
+
+        #if 0
+        // dummy test. attache the object in the root
+        {
+
+            _root->add_child( motor::share( so.root ) );
+            {
+                using vec3_t = motor::math::vec3f_t;
+                motor::math::trafo3f_t t(
+                    vec3_t( 1.0f ), vec3_t( 0.0 ), vec3_t( -10.0f, 0.0f, 0.0f ) );
+
+                so.root->add_component( motor::shared( motor::scene::trafo3d_component_t( t ) ) );
+            }
+        }
+        #endif
+        _satellites.emplace_back( std::move( so ) );
     }
 
     //**********************************************************************************************
@@ -468,6 +578,11 @@ class scene_01_planet : public iscene
 
         motor::release( motor::move( _root ) );
         _root = motor::shared( std::move( root ) );
+
+        {
+            auto const loc2 = motor::io::location_t( "01_scene_planet.teapot.gltf" );
+            this_t::init_object_from_file( "teapot", loc2, mmgr );
+        }
     }
 
     //**************************************************************************************
@@ -762,8 +877,8 @@ class scene_01_planet : public iscene
                             {
                                 auto const zo = d.time_rel / d.duration;
 
-                                //return motor::math::fn< float_t >::pulse( zo, 0.2f, 0.8f );
-                                return std::sin( zo * float_t( std::numbers::pi) ) ;
+                                // return motor::math::fn< float_t >::pulse( zo, 0.2f, 0.8f );
+                                return std::sin( zo * float_t( std::numbers::pi ) );
                             }, { .duration = 0.5f } );
                             iter->node->borrow_weight_is()->set_value( 0.0f );
                             iter->node->borrow_weight_is()->connect(
@@ -849,15 +964,41 @@ class scene_01_planet : public iscene
     {
         _own_mmgr->on_update();
 
+        if( _need_to_create_satellite )
+        {
+            motor::scene::for_each_node_visitor v( [this]( motor::scene::for_each_node_visitor::for_each_data const & d )
+            {
+                if( d.name == "satellite.01" )
+                {
+                    if( auto * n = dynamic_cast< motor::scene::logic_group*>( d.node ) )
+                    {
+                        if( !_satellites.empty() )
+                        {
+                            n->add_child( motor::share( _satellites[0].root ) ) ;
+                        }
+                        
+                    }
+
+                    return motor::scene::result::break_traversal ;
+                }
+                return motor::scene::result::ok ;
+            } ) ;
+            motor::scene::node_t::traverser( _root ).apply( &v );
+
+            _need_to_create_satellite = false ;
+        }
+
         this_t::on_update_stage1( ud );
         this_t::on_update_stage2( ud );
     }
 
+    //************************************************************************************
     virtual void_t on_resize(
         demos::window_type const wt, uint_t const width, uint_t const height ) noexcept
     {
     }
 
+    //************************************************************************************
     virtual void_t on_graphics( demos::iscene::on_graphics_data_in_t gd ) noexcept
     {
 
