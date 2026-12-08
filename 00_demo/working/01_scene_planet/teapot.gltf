@@ -17,9 +17,49 @@
 			"mesh":0,
 			"name":"utha.teapot",
 			"scale":[
-				0.5368529558181763,
-				0.5368529558181763,
-				0.5368529558181763
+				0.30000001192092896,
+				0.30000001192092896,
+				0.30000001192092896
+			]
+		}
+	],
+	"animations":[
+		{
+			"channels":[
+				{
+					"sampler":0,
+					"target":{
+						"node":0,
+						"path":"scale"
+					}
+				}
+			],
+			"name":"satellite.appear",
+			"samplers":[
+				{
+					"input":4,
+					"interpolation":"LINEAR",
+					"output":5
+				}
+			]
+		},
+		{
+			"channels":[
+				{
+					"sampler":0,
+					"target":{
+						"node":0,
+						"path":"rotation"
+					}
+				}
+			],
+			"name":"satellite.rotate",
+			"samplers":[
+				{
+					"input":6,
+					"interpolation":"LINEAR",
+					"output":7
+				}
 			]
 		}
 	],
@@ -89,6 +129,42 @@
 			"componentType":5123,
 			"count":218532,
 			"type":"SCALAR"
+		},
+		{
+			"bufferView":4,
+			"componentType":5126,
+			"count":121,
+			"max":[
+				5
+			],
+			"min":[
+				0
+			],
+			"type":"SCALAR"
+		},
+		{
+			"bufferView":5,
+			"componentType":5126,
+			"count":121,
+			"type":"VEC3"
+		},
+		{
+			"bufferView":6,
+			"componentType":5126,
+			"count":120,
+			"max":[
+				5
+			],
+			"min":[
+				0.041666666666666664
+			],
+			"type":"SCALAR"
+		},
+		{
+			"bufferView":7,
+			"componentType":5126,
+			"count":120,
+			"type":"VEC4"
 		}
 	],
 	"bufferViews":[
@@ -115,11 +191,31 @@
 			"byteLength":437064,
 			"byteOffset":1200384,
 			"target":34963
+		},
+		{
+			"buffer":0,
+			"byteLength":484,
+			"byteOffset":1637448
+		},
+		{
+			"buffer":0,
+			"byteLength":1452,
+			"byteOffset":1637932
+		},
+		{
+			"buffer":0,
+			"byteLength":480,
+			"byteOffset":1639384
+		},
+		{
+			"buffer":0,
+			"byteLength":1920,
+			"byteOffset":1639864
 		}
 	],
 	"buffers":[
 		{
-			"byteLength":1637448,
+			"byteLength":1641784,
 			"uri":"teapot.bin"
 		}
 	]

@@ -30,6 +30,8 @@
 #include <motor/tool/imgui/graph_viewer.h>
 #include <motor/tool/imgui/graph_view_wire.h>
 
+#include <motor/core/timed_state_machine.hpp>
+
 #include <motor/format/global.h>
 #include <motor/log/global.h>
 #include <motor/memory/global.h>
@@ -250,6 +252,10 @@ class scene_01_planet : public iscene
     {
         motor::string_t prefix;
 
+        // attached to
+        motor::scene::logic_group_mtr_t parent = nullptr;
+
+        // the scene
         motor::scene::node_mtr_t root = nullptr;
 
         motor::wire::time_node_mtr_t gltf_node = nullptr;
@@ -257,11 +263,90 @@ class scene_01_planet : public iscene
         motor::format::scene_item::animations_t animations;
     };
     motor_typedef( satellite_object );
-
     motor::vector< satellite_object_t > _satellites;
 
-    // just testing
-    bool_t _need_to_create_satellite = true ;
+    // describes the orbit
+    struct orbit_path
+    {
+        enum class orbit_object_state
+        {
+            hidden,
+            visible,
+            appearing,
+            disappearing,
+            abort
+        };
+
+        enum class orbit_object_state_result
+        {
+            ok,
+            stay,
+            failed
+        };
+
+        motor::string_t name;
+
+        // is an object attached
+        size_t satellite_id = size_t( -1 );
+
+        // if is_attached == true: time_point_ms == attached time point
+        // if is_attached == false: time_point_ms == detached time point
+        motor::math::time_ms_t time_point_ms = 0;
+
+        using state_machine_t =
+            motor::core::timed_state_machine< orbit_object_state, orbit_object_state_result >;
+
+        state_machine_t tsm;
+
+        bool_t has_satellite( void_t ) const noexcept
+        {
+            return satellite_id != size_t( -1 );
+        }
+
+        void_t init_transitions( void_t ) noexcept
+        {
+            // add states
+            tsm.add_state( orbit_object_state::hidden, state_machine_t::time_ms_t( 0 ) );
+            tsm.add_state( orbit_object_state::appearing, state_machine_t::time_ms_t( 1000 ) );
+            tsm.add_state( orbit_object_state::visible, state_machine_t::time_ms_t( 5000 ) );
+            tsm.add_state( orbit_object_state::disappearing, state_machine_t::time_ms_t( 1000 ) );
+            tsm.add_state( orbit_object_state::abort, state_machine_t::time_ms_t( 0 ) );
+
+            // add transitions
+            tsm.add_transition( orbit_object_state::hidden, orbit_object_state::appearing,
+                orbit_object_state_result::ok );
+            tsm.add_transition( orbit_object_state::appearing, orbit_object_state::visible,
+                orbit_object_state_result::ok );
+            tsm.add_transition( orbit_object_state::visible, orbit_object_state::disappearing,
+                orbit_object_state_result::ok );
+            tsm.add_transition( orbit_object_state::disappearing, orbit_object_state::hidden,
+                orbit_object_state_result::ok );
+
+            // self transition
+            tsm.add_transition( orbit_object_state::hidden, orbit_object_state::hidden,
+                orbit_object_state_result::stay );
+            tsm.add_transition( orbit_object_state::appearing, orbit_object_state::appearing,
+                orbit_object_state_result::stay );
+            tsm.add_transition( orbit_object_state::visible, orbit_object_state::visible,
+                orbit_object_state_result::stay );
+            tsm.add_transition( orbit_object_state::disappearing, orbit_object_state::disappearing,
+                orbit_object_state_result::stay );
+
+            tsm.add_transition( orbit_object_state::hidden, orbit_object_state::abort,
+                orbit_object_state_result::failed );
+            tsm.add_transition( orbit_object_state::appearing, orbit_object_state::abort,
+                orbit_object_state_result::failed );
+            tsm.add_transition( orbit_object_state::visible, orbit_object_state::abort,
+                orbit_object_state_result::failed );
+            tsm.add_transition( orbit_object_state::disappearing, orbit_object_state::abort,
+                orbit_object_state_result::failed );
+
+            tsm.add_transition( orbit_object_state::abort, orbit_object_state::hidden,
+                orbit_object_state_result::ok );
+        }
+    };
+    motor_typedef( orbit_path );
+    motor::vector< orbit_path_t > _orbits = { { "orbit.01", size_t( -1 ), 0 } };
 
   private: // camera
 
@@ -385,6 +470,11 @@ class scene_01_planet : public iscene
             _pr = motor::shared( motor::gfx::primitive_render_3d_t() );
             _pr->init( "scene.01.prim_render" );
         }
+
+        for( auto & o : _orbits )
+        {
+            o.init_transitions();
+        }
     }
 
     //**********************************************************************************************
@@ -463,7 +553,7 @@ class scene_01_planet : public iscene
 
         so.root = motor::shared( std::move( root ) );
 
-        #if 0
+#if 0
         // dummy test. attache the object in the root
         {
 
@@ -476,7 +566,7 @@ class scene_01_planet : public iscene
                 so.root->add_component( motor::shared( motor::scene::trafo3d_component_t( t ) ) );
             }
         }
-        #endif
+#endif
         _satellites.emplace_back( std::move( so ) );
     }
 
@@ -642,6 +732,17 @@ class scene_01_planet : public iscene
     }
 
     //**************************************************************************************
+    void_t attach_msl_to_satellites(
+        demos::msl_id const msl_id, motor::graphics::msl_object_mtr_safe_t msl ) noexcept
+    {
+        for( auto & s : _satellites )
+        {
+            motor::scene::add_msl_to_set_visitor_t v( demos::to_id( msl_id ), motor::move( msl ) );
+            motor::scene::node_t::traverser( s.root ).apply( &v );
+        }
+    }
+
+    //**************************************************************************************
     void_t init_msl_manager(
         motor::string_in_t prefix, motor::gfx::msl_manager_mtr_t mmgr ) noexcept
     {
@@ -659,6 +760,9 @@ class scene_01_planet : public iscene
                     motor::scene::add_msl_to_set_visitor_t v(
                         demos::to_id( demos::msl_id::light_pass_id ), motor::share( msl ) );
                     motor::scene::node_t::traverser( _root ).apply( &v );
+
+                    this_t::attach_msl_to_satellites(
+                        demos::msl_id::light_pass_id, motor::share( msl ) );
                 }
                 else if( name == "shadow_light_pass" )
                 {
@@ -667,6 +771,11 @@ class scene_01_planet : public iscene
                             demos::to_id( demos::msl_id::shadow_light_pass_id ),
                             motor::share( msl ) );
                         motor::scene::node_t::traverser( _root ).apply( &v );
+                    }
+
+                    {
+                        this_t::attach_msl_to_satellites(
+                            demos::msl_id::shadow_light_pass_id, motor::share( msl ) );
                     }
 
                     {
@@ -720,18 +829,33 @@ class scene_01_planet : public iscene
                     motor::scene::add_msl_to_set_visitor_t v(
                         demos::to_id( demos::msl_id::shadow_depth_id ), motor::share( msl ) );
                     motor::scene::node_t::traverser( _root ).apply( &v );
+
+                    {
+                        this_t::attach_msl_to_satellites(
+                            demos::msl_id::shadow_depth_id, motor::share( msl ) );
+                    }
                 }
                 else if( name == "depth_pass" )
                 {
                     motor::scene::add_msl_to_set_visitor_t v(
                         demos::to_id( demos::msl_id::depth_pass_id ), motor::share( msl ) );
                     motor::scene::node_t::traverser( _root ).apply( &v );
+
+                    {
+                        this_t::attach_msl_to_satellites(
+                            demos::msl_id::depth_pass_id, motor::share( msl ) );
+                    }
                 }
                 else if( name == "normal_vis_pass" )
                 {
                     motor::scene::add_msl_to_set_visitor_t v(
                         demos::to_id( demos::msl_id::normal_vis_pass_id ), motor::share( msl ) );
                     motor::scene::node_t::traverser( _root ).apply( &v );
+
+                    {
+                        this_t::attach_msl_to_satellites(
+                            demos::msl_id::normal_vis_pass_id, motor::share( msl ) );
+                    }
                 }
             } );
 
@@ -910,6 +1034,236 @@ class scene_01_planet : public iscene
     }
 
     //************************************************************************************
+    void_t update_and_test_satellite_attachment( demos::iscene::update_data_cref_t ud ) noexcept
+    {
+        size_t num_attached = 0;
+
+        // #1 : update all state machines
+        for( auto & o : _orbits )
+        {
+            if( num_attached == 3 ) break;
+
+            o.tsm.update( ud.absolute,
+                [ &o, &ud, &num_attached, this ](
+                    orbit_path::state_machine_t::state_funk_params const & params )
+            {
+                if( params.call_type == orbit_path::state_machine_t::call_state::abort)
+                    return orbit_path::orbit_object_state_result::failed;
+
+                if( params.cur_state == this_t::orbit_path_t::orbit_object_state::hidden )
+                {
+                    if( !o.has_satellite() ) return orbit_path::orbit_object_state_result::ok;
+                    if( params.call_type == orbit_path::state_machine_t::call_state::enter )
+                    {
+                        auto & s = _satellites[ o.satellite_id ];
+
+                        s.parent->detach( s.root );
+                        s.parent = nullptr;
+
+                        o.satellite_id = size_t( -1 );
+                        o.time_point_ms = ud.absolute;
+                        --num_attached;
+                    }
+                    return orbit_path::orbit_object_state_result::ok;
+                }
+                else if( params.cur_state == this_t::orbit_path_t::orbit_object_state::appearing &&
+                    params.call_type == orbit_path::state_machine_t::call_state::enter)
+                {                    
+                    // search for next free satellite which can be attached
+                    // to the orbit.
+                    size_t s_id = size_t( -1 );
+                    {
+                        while(
+                            ++s_id < _satellites.size() && _satellites[ s_id ].parent != nullptr )
+                            ;
+                        if( s_id == _satellites.size() )
+                            return orbit_path::orbit_object_state_result::ok;
+                    }
+
+                    // search orbit node in scene graph
+                    {
+                        motor::scene::for_each_node_visitor v(
+                            [ this, s_id, &o ](
+                                motor::scene::for_each_node_visitor::for_each_data const & d )
+                        {
+                            if( d.name == o.name )
+                            {
+                                if( auto * n =
+                                        dynamic_cast< motor::scene::logic_group * >( d.node ) )
+                                {
+                                    n->add_child( motor::share( _satellites[ s_id ].root ) );
+                                    _satellites[ s_id ].parent = n;
+                                }
+
+                                return motor::scene::result::break_traversal;
+                            }
+                            return motor::scene::result::ok;
+                        } );
+                        motor::scene::node_t::traverser( _root ).apply( &v );
+                    }
+                    o.satellite_id = s_id;
+                    o.time_point_ms = ud.absolute;
+
+                    for( auto & a : _satellites[ s_id ].animations )
+                    {
+                        a.weight->set_and_exchange( 0.0f );
+
+                        if( a.name == "satellite.appear" )
+                        {
+                            a.weight->set_and_exchange( 1.0f );
+                            a.node->connect_time_is(
+                                _time_trigger->get_signal_os( _fid_rotation ).second );
+                        }
+                    }
+                }
+                else if( params.cur_state == this_t::orbit_path_t::orbit_object_state::visible &&
+                    params.call_type == orbit_path::state_machine_t::call_state::enter )
+                {
+                    for( auto & a : _satellites[ o.satellite_id ].animations )
+                    {
+                        a.weight->set_and_exchange( 0.0f );
+
+                        if( a.name == "satellite.rotate" )
+                        {
+                            a.weight->set_and_exchange( 1.0f );
+                            a.node->connect_time_is(
+                                _time_trigger->get_signal_os( _fid_rotation ).second );
+                        }
+                    }
+                }
+                else if( params.cur_state ==
+                         this_t::orbit_path_t::orbit_object_state::disappearing )
+                {
+                }
+                else if( params.cur_state == this_t::orbit_path_t::orbit_object_state::abort )
+                {
+                }
+                return orbit_path::orbit_object_state_result::ok;
+            } );
+        }
+
+#if 0
+        // #1 : update all state machines
+        for( auto & o : _orbits )
+        {
+            o.tsm.update( ud.absolute );
+        }
+
+        size_t num_attached = 0;
+
+        // #2 : test if needs to be detached
+        for( auto & o : _orbits )
+        {
+            if( !o.has_satellite() ) continue;
+            ++num_attached;
+
+            auto & s = _satellites[ o.satellite_id ];
+
+            // #1 : try -> disappearing
+            if( o.tsm.transition_state_to(
+                    this_t::orbit_path_t::orbit_object_state::disappearing ) )
+            {
+            }
+
+            // #2 : try -> hidden
+            else if( o.tsm.transition_state_to( this_t::orbit_path_t::orbit_object_state::hidden ) )
+            {
+                s.parent->detach( s.root );
+                s.parent = nullptr;
+
+                o.satellite_id = size_t( -1 );
+                o.time_point_ms = ud.absolute;
+                --num_attached;
+            }
+
+            // #at last : try -> abort
+            else if( o.tsm.transition_state_to( this_t::orbit_path_t::orbit_object_state::abort ) )
+            {
+            }
+
+            else
+            {
+                // another problem, no state transition is possible.
+            }
+
+            if( num_attached == 3 ) break;
+        }
+
+        if( num_attached == 3 ) return;
+
+        // #3 : test if needs to be attached
+        for( auto & o : _orbits )
+        {
+            if( o.has_satellite() ) continue;
+
+            if( o.tsm.transition_state_to( this_t::orbit_path_t::orbit_object_state::appearing ) )
+            {
+                // search for next free satellite which can be attached
+                // to the orbit.
+                size_t s_id = size_t( -1 );
+                {
+                    while( ++s_id < _satellites.size() && _satellites[ s_id ].parent != nullptr )
+                        ;
+                    if( s_id == _satellites.size() ) break;
+                }
+
+                // search orbit node in scene graph
+                {
+                    motor::scene::for_each_node_visitor v(
+                        [ this, s_id, &o ](
+                            motor::scene::for_each_node_visitor::for_each_data const & d )
+                    {
+                        if( d.name == o.name )
+                        {
+                            if( auto * n = dynamic_cast< motor::scene::logic_group * >( d.node ) )
+                            {
+                                n->add_child( motor::share( _satellites[ s_id ].root ) );
+                                _satellites[ s_id ].parent = n;
+                            }
+
+                            return motor::scene::result::break_traversal;
+                        }
+                        return motor::scene::result::ok;
+                    } );
+                    motor::scene::node_t::traverser( _root ).apply( &v );
+                }
+                o.satellite_id = s_id;
+                o.time_point_ms = ud.absolute;
+
+                for( auto & a : _satellites[ s_id ].animations )
+                {
+                    a.weight->set_and_exchange( 0.0f );
+
+                    if( a.name == "satellite.appear" )
+                    {
+                        a.weight->set_and_exchange( 1.0f );
+                        a.node->connect_time_is(
+                            _time_trigger->get_signal_os( _fid_rotation ).second );
+                    }
+                }
+            }
+            else if( o.tsm.transition_state_to(
+                         this_t::orbit_path_t::orbit_object_state::visible ) )
+            {
+                for( auto & a : _satellites[ o.satellite_id ].animations )
+                {
+                    a.weight->set_and_exchange( 0.0f );
+
+                    if( a.name == "satellite.rotate" )
+                    {
+                        a.weight->set_and_exchange( 1.0f );
+                        a.node->connect_time_is(
+                            _time_trigger->get_signal_os( _fid_rotation ).second );
+                    }
+                }
+            }
+
+            if( ++num_attached == 3 ) break;
+        }
+#endif
+    }
+
+    //************************************************************************************
     virtual void_t on_release( demos::iscene::on_release_data_in_t ord ) noexcept
     {
 
@@ -964,29 +1318,7 @@ class scene_01_planet : public iscene
     {
         _own_mmgr->on_update();
 
-        if( _need_to_create_satellite )
-        {
-            motor::scene::for_each_node_visitor v( [this]( motor::scene::for_each_node_visitor::for_each_data const & d )
-            {
-                if( d.name == "satellite.01" )
-                {
-                    if( auto * n = dynamic_cast< motor::scene::logic_group*>( d.node ) )
-                    {
-                        if( !_satellites.empty() )
-                        {
-                            n->add_child( motor::share( _satellites[0].root ) ) ;
-                        }
-                        
-                    }
-
-                    return motor::scene::result::break_traversal ;
-                }
-                return motor::scene::result::ok ;
-            } ) ;
-            motor::scene::node_t::traverser( _root ).apply( &v );
-
-            _need_to_create_satellite = false ;
-        }
+        this_t::update_and_test_satellite_attachment( ud );
 
         this_t::on_update_stage1( ud );
         this_t::on_update_stage2( ud );

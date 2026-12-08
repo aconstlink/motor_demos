@@ -164,7 +164,7 @@
 			"children":[
 				7
 			],
-			"name":"satellite.01",
+			"name":"orbit.01",
 			"rotation":[
 				0.07172050327062607,
 				0.7034598588943481,
@@ -194,7 +194,7 @@
 				9,
 				10
 			],
-			"name":"satellite.02",
+			"name":"orbit.02",
 			"rotation":[
 				0.20012478530406952,
 				-0.43745172023773193,
@@ -208,7 +208,7 @@
 			]
 		},
 		{
-			"name":"satellite.path.01",
+			"name":"orbit.path.01",
 			"rotation":[
 				0.12502385675907135,
 				0.002974211471155286,
@@ -217,7 +217,7 @@
 			]
 		},
 		{
-			"name":"satellite.path.02",
+			"name":"orbit.path.02",
 			"rotation":[
 				0.15949806571006775,
 				0.020638348534703255,
@@ -231,7 +231,7 @@
 			]
 		},
 		{
-			"name":"satellite.path.03",
+			"name":"orbit.path.03",
 			"rotation":[
 				-0.14596378803253174,
 				0.05820571631193161,
@@ -293,9 +293,9 @@
 			"mesh":8,
 			"name":"utha.teapot",
 			"scale":[
-				0.5368529558181763,
-				0.5368529558181763,
-				0.5368529558181763
+				0.30000001192092896,
+				0.30000001192092896,
+				0.30000001192092896
 			],
 			"translation":[
 				0.010743528604507446,
@@ -482,6 +482,44 @@
 					"output":48
 				}
 			]
+		},
+		{
+			"channels":[
+				{
+					"sampler":0,
+					"target":{
+						"node":18,
+						"path":"scale"
+					}
+				}
+			],
+			"name":"satellite.appear",
+			"samplers":[
+				{
+					"input":42,
+					"interpolation":"LINEAR",
+					"output":49
+				}
+			]
+		},
+		{
+			"channels":[
+				{
+					"sampler":0,
+					"target":{
+						"node":18,
+						"path":"rotation"
+					}
+				}
+			],
+			"name":"satellite.rotate",
+			"samplers":[
+				{
+					"input":44,
+					"interpolation":"LINEAR",
+					"output":50
+				}
+			]
 		}
 	],
 	"materials":[
@@ -563,6 +601,20 @@
 					0.014320975169539452,
 					0.17351485788822174,
 					0.8000074625015259,
+					1
+				],
+				"metallicFactor":0,
+				"roughnessFactor":0.5
+			}
+		},
+		{
+			"doubleSided":true,
+			"name":"Material.008",
+			"pbrMetallicRoughness":{
+				"baseColorFactor":[
+					0.800000011920929,
+					0.800000011920929,
+					0.800000011920929,
 					1
 				],
 				"metallicFactor":0,
@@ -689,7 +741,8 @@
 						"NORMAL":30,
 						"TEXCOORD_0":31
 					},
-					"indices":32
+					"indices":32,
+					"material":6
 				}
 			]
 		},
@@ -1124,6 +1177,18 @@
 			"componentType":5126,
 			"count":120,
 			"type":"VEC4"
+		},
+		{
+			"bufferView":49,
+			"componentType":5126,
+			"count":121,
+			"type":"VEC3"
+		},
+		{
+			"bufferView":50,
+			"componentType":5126,
+			"count":120,
+			"type":"VEC4"
 		}
 	],
 	"bufferViews":[
@@ -1407,11 +1472,21 @@
 			"buffer":0,
 			"byteLength":1920,
 			"byteOffset":18738388
+		},
+		{
+			"buffer":0,
+			"byteLength":1452,
+			"byteOffset":18740308
+		},
+		{
+			"buffer":0,
+			"byteLength":1920,
+			"byteOffset":18741760
 		}
 	],
 	"buffers":[
 		{
-			"byteLength":18740308,
+			"byteLength":18743680,
 			"uri":"scene.bin"
 		}
 	]
