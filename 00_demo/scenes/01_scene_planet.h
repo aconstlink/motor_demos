@@ -79,7 +79,7 @@ class scene_01_planet : public iscene
     motor::vector< kick_controller_data > _kick_controllers;
 
     motor::wire::trigger_filter_node_mtr_t _time_trigger = nullptr;
-    size_t _fid_rotation = size_t( -1 );
+    size_t _fid_zero_one = size_t( -1 );
     size_t _f1_pingpong = size_t( -1 );
 
     motor::wire::trigger_filter_node_mtr_t _kick_trigger = nullptr;
@@ -361,8 +361,6 @@ class scene_01_planet : public iscene
         {
             motor::scene::node_mtr_t imported_node = nullptr;
 
-            auto rs = motor::shared( motor::scene::logic_group_t() );
-
             // make importer ready
             {
                 motor::format::module_registry_mtr_t mod_reg =
@@ -374,9 +372,8 @@ class scene_01_planet : public iscene
                     motor::property::property_sheet_t ps;
                     ps.add_property< motor::string_t >( "base_name", prefix );
 
-                    auto item = mod_reg->import_from( loc, _db, motor::shared( std::move( ps ) ) );
-
-                    auto * ret_item = item.get();
+                    auto * ret_item =
+                        mod_reg->import_from( loc, _db, motor::shared( std::move( ps ) ) ).get();
 
                     if( auto * scene_item =
                             dynamic_cast< motor::format::scene_item_ptr_t >( ret_item );
@@ -386,12 +383,6 @@ class scene_01_planet : public iscene
 
                         so.gltf_node = motor::move( scene_item->start_node );
                         so.merger_node = motor::move( scene_item->merger_node );
-
-                        _start_node->then( motor::share( so.gltf_node ) );
-                        so.merger_node->then( motor::share( _end_node ) );
-
-                        so.gltf_node->borrow_time_is()->connect( motor::share( _time ) );
-
                         so.animations = std::move( scene_item->animations );
                     }
                     else
@@ -406,8 +397,7 @@ class scene_01_planet : public iscene
 
                 motor::release( motor::move( mod_reg ) );
             }
-            rs->add_child( motor::move( imported_node ) );
-            root.add_child( motor::move( rs ) );
+            root.add_child( motor::move( imported_node ) );
         }
 
         so.root = motor::shared( std::move( root ) );
@@ -755,7 +745,7 @@ class scene_01_planet : public iscene
 
                 tgn->connect_time_is( motor::share( _time ) );
                 tgn->connect_signal_is( f0, motor::share( _time ) );
-                _fid_rotation = f0;
+                _fid_zero_one = f0;
             }
 
             //
@@ -765,7 +755,7 @@ class scene_01_planet : public iscene
 
                 if( iter != _animations.end() )
                 {
-                    auto const [ begin_ms, end_ms ] = iter->node->get_time_range();
+                    auto const [ begin_ms, end_ms ] = iter->node->get_time_range_as_pair();
 
                     if( end_ms > begin_ms )
                     {
@@ -793,7 +783,7 @@ class scene_01_planet : public iscene
 
                 if( iter != _animations.end() )
                 {
-                    auto const [ begin_ms, end_ms ] = iter->node->get_time_range();
+                    auto const [ begin_ms, end_ms ] = iter->node->get_time_range_as_pair();
 
                     if( end_ms > begin_ms )
                     {
@@ -830,7 +820,7 @@ class scene_01_planet : public iscene
 
                 if( iter != _animations.end() )
                 {
-                    auto const [ begin_ms, end_ms ] = iter->node->get_time_range();
+                    auto const [ begin_ms, end_ms ] = iter->node->get_time_range_as_pair();
 
                     if( end_ms > begin_ms )
                     {
@@ -900,10 +890,10 @@ class scene_01_planet : public iscene
                 if( params.call_type == orbit_path::state_machine_t::call_state::abort )
                     return orbit_path::orbit_object_state_result::failed;
 
-                if( params.cur_state == this_t::orbit_path_t::orbit_object_state::hidden )
+                if( params.cur_state == this_t::orbit_path_t::orbit_object_state::hidden &&
+                    params.call_type == orbit_path::state_machine_t::call_state::enter )
                 {
                     if( !o.has_satellite() ) return orbit_path::orbit_object_state_result::ok;
-                    if( params.call_type == orbit_path::state_machine_t::call_state::enter )
                     {
                         auto & s = _satellites[ o.satellite_id ];
 
@@ -962,8 +952,15 @@ class scene_01_planet : public iscene
                         {
                             a.weight->set_and_exchange( 1.0f );
                             a.node->connect_time_is(
-                                _time_trigger->get_signal_os( _fid_rotation ).second );
+                                _time_trigger->get_signal_os( _fid_zero_one ).second );
+                            a.node->set_input_mode_sec_is(
+                                motor::scene::animation_clip_node::input_mode::normalized );
                         }
+                    }
+                    {
+
+                        _satellites[ s_id ].gltf_node->borrow_time_is()->connect(
+                            motor::share( _time ) );
                     }
                     {
                         _time_trigger->then( motor::share( _satellites[ s_id ].gltf_node ) );
@@ -981,23 +978,24 @@ class scene_01_planet : public iscene
                         {
                             a.weight->set_and_exchange( 1.0f );
                             a.node->connect_time_is(
-                                _time_trigger->get_signal_os( _fid_rotation ).second );
+                                _time_trigger->get_signal_os( _fid_zero_one ).second );
+                            a.node->set_input_mode_sec_is(
+                                motor::scene::animation_clip_node::input_mode::normalized );
                         }
                     }
                 }
                 else if( params.cur_state ==
-                         this_t::orbit_path_t::orbit_object_state::disappearing &&
-                         params.call_type == orbit_path::state_machine_t::call_state::enter)
+                             this_t::orbit_path_t::orbit_object_state::disappearing &&
+                         params.call_type == orbit_path::state_machine_t::call_state::enter )
                 {
                     _satellites[ o.satellite_id ].gltf_node->disconnect();
                     if( _satellites[ o.satellite_id ].parent->detach(
                             _satellites[ o.satellite_id ].root ) == motor::scene::result::ok )
                     {
                         motor::release( motor::share_unsafe( _satellites[ o.satellite_id ].root ) );
-                        _satellites[ o.satellite_id ].parent = nullptr ;
-                        
-                        o.satellite_id = size_t(-1) ;
-                        
+                        _satellites[ o.satellite_id ].parent = nullptr;
+
+                        o.satellite_id = size_t( -1 );
                     }
                 }
                 else if( params.cur_state == this_t::orbit_path_t::orbit_object_state::abort )
