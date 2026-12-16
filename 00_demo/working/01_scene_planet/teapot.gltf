@@ -49,16 +49,47 @@
 					"sampler":0,
 					"target":{
 						"node":0,
+						"path":"scale"
+					}
+				}
+			],
+			"name":"satellite.disappear",
+			"samplers":[
+				{
+					"input":4,
+					"interpolation":"LINEAR",
+					"output":6
+				}
+			]
+		},
+		{
+			"channels":[
+				{
+					"sampler":0,
+					"target":{
+						"node":0,
 						"path":"rotation"
+					}
+				},
+				{
+					"sampler":1,
+					"target":{
+						"node":0,
+						"path":"scale"
 					}
 				}
 			],
 			"name":"satellite.rotate",
 			"samplers":[
 				{
-					"input":6,
+					"input":7,
 					"interpolation":"LINEAR",
-					"output":7
+					"output":8
+				},
+				{
+					"input":9,
+					"interpolation":"STEP",
+					"output":10
 				}
 			]
 		}
@@ -151,6 +182,12 @@
 		{
 			"bufferView":6,
 			"componentType":5126,
+			"count":121,
+			"type":"VEC3"
+		},
+		{
+			"bufferView":7,
+			"componentType":5126,
 			"count":122,
 			"max":[
 				5.041666666666667
@@ -161,10 +198,28 @@
 			"type":"SCALAR"
 		},
 		{
-			"bufferView":7,
+			"bufferView":8,
 			"componentType":5126,
 			"count":122,
 			"type":"VEC4"
+		},
+		{
+			"bufferView":9,
+			"componentType":5126,
+			"count":2,
+			"max":[
+				5.041666666666667
+			],
+			"min":[
+				0
+			],
+			"type":"SCALAR"
+		},
+		{
+			"bufferView":10,
+			"componentType":5126,
+			"count":2,
+			"type":"VEC3"
 		}
 	],
 	"bufferViews":[
@@ -204,18 +259,33 @@
 		},
 		{
 			"buffer":0,
-			"byteLength":488,
+			"byteLength":1452,
 			"byteOffset":1639384
 		},
 		{
 			"buffer":0,
+			"byteLength":488,
+			"byteOffset":1640836
+		},
+		{
+			"buffer":0,
 			"byteLength":1952,
-			"byteOffset":1639872
+			"byteOffset":1641324
+		},
+		{
+			"buffer":0,
+			"byteLength":8,
+			"byteOffset":1643276
+		},
+		{
+			"buffer":0,
+			"byteLength":24,
+			"byteOffset":1643284
 		}
 	],
 	"buffers":[
 		{
-			"byteLength":1641824,
+			"byteLength":1643308,
 			"uri":"teapot.bin"
 		}
 	]

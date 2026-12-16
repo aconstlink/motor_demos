@@ -20,6 +20,7 @@
 #include <motor/scene/visitor/camera_collector_visitor.hpp>
 #include <motor/scene/visitor/graphics/connect_msl_slot_visitor.hpp>
 #include <motor/scene/visitor/graphics/debug_graphics_visitor.hpp>
+#include <motor/scene/visitor/graphics/add_msl_to_set_visitor.hpp>
 
 #include <motor/wire/kit/trigger_filter_node.hpp>
 
@@ -738,10 +739,9 @@ class scene_01_planet : public iscene
             {
                 auto const f0 = tgn->add_filter(
                     [ & ]( motor::wire::trigger_filter_node_t::filter_data const & d )
-                {
-                    auto const rel = d.sig_abs - d.sig_start;
-                    return rel / d.duration;
-                }, { .duration = 1.0f } );
+                {                    
+                    return std::fmod( d.time, 1.0f ) ;
+                }, { .duration = -1.0f } );
 
                 tgn->connect_time_is( motor::share( _time ) );
                 tgn->connect_signal_is( f0, motor::share( _time ) );
@@ -883,7 +883,7 @@ class scene_01_planet : public iscene
         {
             if( num_attached == 3 ) break;
 
-            o.tsm.update( ud.absolute,
+            o.tsm.update( ud.relative,
                 [ &o, &ud, &num_attached, this ](
                     orbit_path::state_machine_t::state_funk_params const & params )
             {
@@ -894,16 +894,23 @@ class scene_01_planet : public iscene
                     params.call_type == orbit_path::state_machine_t::call_state::enter )
                 {
                     if( !o.has_satellite() ) return orbit_path::orbit_object_state_result::ok;
+
                     {
                         auto & s = _satellites[ o.satellite_id ];
 
-                        s.parent->detach( s.root );
+                        _time_trigger->disconnect( s.gltf_node );
+
+                        auto const res = s.parent->detach( s.root );
+                        assert( res == motor::scene::result::ok );
+
+                        motor::release( motor::share_unsafe( s.root ) );
                         s.parent = nullptr;
 
                         o.satellite_id = size_t( -1 );
                         o.time_point_ms = ud.absolute;
                         --num_attached;
                     }
+
                     return orbit_path::orbit_object_state_result::ok;
                 }
                 else if( params.cur_state == this_t::orbit_path_t::orbit_object_state::appearing &&
@@ -951,6 +958,8 @@ class scene_01_planet : public iscene
                         if( a.name == "satellite.appear" )
                         {
                             a.weight->set_and_exchange( 1.0f );
+                            //a.weight->connect_to_inputs(
+                              //  _time_trigger->get_signal_os( _fid_zero_one ).second );
                             a.node->connect_time_is(
                                 _time_trigger->get_signal_os( _fid_zero_one ).second );
                             a.node->set_input_mode_sec_is(
@@ -988,18 +997,21 @@ class scene_01_planet : public iscene
                              this_t::orbit_path_t::orbit_object_state::disappearing &&
                          params.call_type == orbit_path::state_machine_t::call_state::enter )
                 {
-                    _satellites[ o.satellite_id ].gltf_node->disconnect();
-                    if( _satellites[ o.satellite_id ].parent->detach(
-                            _satellites[ o.satellite_id ].root ) == motor::scene::result::ok )
+                    for( auto & a : _satellites[ o.satellite_id ].animations )
                     {
-                        motor::release( motor::share_unsafe( _satellites[ o.satellite_id ].root ) );
-                        _satellites[ o.satellite_id ].parent = nullptr;
+                        a.weight->set_and_exchange( 0.0f );
 
-                        o.satellite_id = size_t( -1 );
+                        if( a.name == "satellite.disappear" )
+                        {
+                            a.weight->set_and_exchange( 1.0f );
+                            //a.weight->connect_to_inputs(
+                              //  _time_trigger->get_signal_os( _fid_zero_one ).second );
+                            a.node->connect_time_is(
+                                _time_trigger->get_signal_os( _fid_zero_one ).second );
+                            a.node->set_input_mode_sec_is(
+                                motor::scene::animation_clip_node::input_mode::normalized );
+                        }
                     }
-                }
-                else if( params.cur_state == this_t::orbit_path_t::orbit_object_state::abort )
-                {
                 }
                 return orbit_path::orbit_object_state_result::ok;
             } );
@@ -1577,8 +1589,8 @@ class scene_01_planet : public iscene
 
         motor::wire::release( motor::move( _time_trigger ) );
         motor::wire::release( motor::move( _kick_trigger ) );
-        motor::wire::inode::disconnect( _start_node );
-        motor::wire::inode::disconnect( _end_node );
+        motor::wire::inode::disconnect_checked( _start_node );
+        motor::wire::inode::disconnect_checked( _end_node );
     }
 
     void_t release_all_objects( void_t ) noexcept
