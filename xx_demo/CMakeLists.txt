@@ -2,11 +2,7 @@
 set( app_name xx_demo )
 
 set( sources
-    "../../common/audio_analysis.h"
-    "../../common/audio_analysis.cpp"
-    "../../common/scene/iscene.h"
-    "../../common/camera_manager.h"
-    "../../common/camera_manager.cpp"
+    
 
     "main.h"
     "main.cpp"
@@ -28,6 +24,7 @@ set( sources
 
 add_executable( ${app_name} ${sources} ) 
 target_link_libraries( ${app_name} 
+      PUBLIC motor::demo
       PUBLIC motor::io 
       PUBLIC motor::concurrent 
       PUBLIC motor::memory

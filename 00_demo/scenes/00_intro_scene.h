@@ -1,8 +1,6 @@
 #pragma once
 
-#include "../common/scene/iscene.h"
-#include "../common/camera_collector.hpp"
-#include "../common/msl_component_collector.hpp"
+#include <motor/demo/scene/iscene.h>
 
 #include <motor/scene/node/logic_group.h>
 #include <motor/scene/component/name_component.hpp>
@@ -11,8 +9,11 @@
 #include <motor/scene/visitor/graphics/render_visitor.h>
 #include <motor/scene/visitor/graphics/light_pass_render_visitor.h>
 #include <motor/scene/visitor/variable_update_visitor.hpp>
+#include <motor/scene/visitor/camera_collector_visitor.hpp>
 #include <motor/scene/component/graphics/render_settings_component.hpp>
 #include <motor/scene/visitor/graphics/add_msl_to_set_visitor.hpp>
+#include <motor/scene/visitor/graphics/msl_component_collector.hpp>
+
 
 #include <motor/gfx/manager/msl_manager.h>
 #include <motor/graphics/state/render_states.h>
@@ -28,7 +29,7 @@ namespace demos
 {
 
 // loading screen
-class intro_scene : public iscene
+class intro_scene : public motor::demo::iscene
 {
     motor_this_typedefs( intro_scene );
 
@@ -59,7 +60,7 @@ class intro_scene : public iscene
     size_t _cam_id = size_t( -1 );
     motor::vector< std::pair< motor::string_t, motor::gfx::generic_camera_mtr_t > > _cameras;
 
-    demos::camera_collector_t _cc;
+    motor::scene::camera_collector_visitor_t _cc;
 
     struct camera_sequence_item
     {
@@ -126,7 +127,7 @@ class intro_scene : public iscene
   public:
 
     //************************************************************************************
-    virtual void_t on_init( demos::iscene::on_init_data_in_t oid ) noexcept
+    virtual void_t on_init( motor::demo::iscene::on_init_data_in_t oid ) noexcept
     {
         _db = oid.db;
         _mmgr = oid.mmgr;
@@ -393,8 +394,9 @@ class intro_scene : public iscene
             this_t::release_cameras();
 
             motor::scene::node_t::traverser( _root ).apply( &_cc );
-            auto cams = _cc.get_cameras();
+            auto cams = _cc.borrow_cameras();
 
+            
             if( cams.size() > 0 )
             {
                 size_t i = 0;
@@ -426,7 +428,7 @@ class intro_scene : public iscene
 
         // collect msl_components just added and add variable
         {
-            demos::msl_component_collector_t v( demos::to_id( demos::msl_id::color_pass_id ) );
+            motor::scene::msl_component_collector_t v( motor::demo::to_id( motor::demo::msl_id::color_pass_id ) );
             motor::scene::node_t::traverser( _root ).apply( &v );
 
             v.for_each( [ & ]( motor::scene::msl_component_mtr_t mslc )
@@ -482,25 +484,25 @@ class intro_scene : public iscene
                 if( name == "light_pass" )
                 {
                     motor::scene::add_msl_to_set_visitor_t v(
-                        demos::to_id( demos::msl_id::light_pass_id ), motor::share( msl ) );
+                        motor::demo::to_id( motor::demo::msl_id::light_pass_id ), motor::share( msl ) );
                     motor::scene::node_t::traverser( _root ).apply( &v );
                 }
                 else if( name == "shadow_light_pass" )
                 {
                     motor::scene::add_msl_to_set_visitor_t v(
-                        demos::to_id( demos::msl_id::shadow_light_pass_id ), motor::share( msl ) );
+                        motor::demo::to_id( motor::demo::msl_id::shadow_light_pass_id ), motor::share( msl ) );
                     motor::scene::node_t::traverser( _root ).apply( &v );
                 }
                 else if( name == "shadow_depth_pass" )
                 {
                     motor::scene::add_msl_to_set_visitor_t v(
-                        demos::to_id( demos::msl_id::shadow_depth_id ), motor::share( msl ) );
+                        motor::demo::to_id( motor::demo::msl_id::shadow_depth_id ), motor::share( msl ) );
                     motor::scene::node_t::traverser( _root ).apply( &v );
                 }
                 else if( name == "depth_pass" )
                 {
                     motor::scene::add_msl_to_set_visitor_t v(
-                        demos::to_id( demos::msl_id::depth_pass_id ), motor::share( msl ) );
+                        motor::demo::to_id( motor::demo::msl_id::depth_pass_id ), motor::share( msl ) );
                     motor::scene::node_t::traverser( _root ).apply( &v );
                 }
             } );
@@ -512,7 +514,7 @@ class intro_scene : public iscene
                 if( name == "scene0.color_pass" )
                 {
                     motor::scene::add_msl_to_set_visitor_t v(
-                        demos::to_id( demos::msl_id::color_pass_id ), motor::share( msl ) );
+                        motor::demo::to_id( motor::demo::msl_id::color_pass_id ), motor::share( msl ) );
                     motor::scene::node_t::traverser( _root ).apply( &v );
                 }
             } );
@@ -520,7 +522,7 @@ class intro_scene : public iscene
     }
 
     //************************************************************************************
-    virtual void_t on_release( demos::iscene::on_release_data_in_t ord ) noexcept
+    virtual void_t on_release( motor::demo::iscene::on_release_data_in_t ord ) noexcept
     {
         _reg0 = ord.mmgr->unregister_funk( _reg0 );
         _reg1 = _own_mmgr->unregister_funk( _reg1 );
@@ -530,7 +532,7 @@ class intro_scene : public iscene
 
     //************************************************************************************
     // start parallel work
-    void_t on_update_stage1( demos::iscene::update_data_cref_t ud ) noexcept
+    void_t on_update_stage1( motor::demo::iscene::update_data_cref_t ud ) noexcept
     {
         _gltf_mon->for_each_and_swap(
             [ & ]( motor::io::location_cref_t loc, motor::io::monitor_t::notify const n )
@@ -556,7 +558,7 @@ class intro_scene : public iscene
 
     //************************************************************************************
     // do work after parallel work is done.
-    void_t on_update_stage2( demos::iscene::update_data_cref_t ud ) noexcept
+    void_t on_update_stage2( motor::demo::iscene::update_data_cref_t ud ) noexcept
     {
         if( _update_sync != 2 ) return;
         _update_sync = 0;
@@ -573,7 +575,7 @@ class intro_scene : public iscene
     }
 
     //************************************************************************************
-    virtual void_t on_update( demos::iscene::update_data_cref_t ud ) noexcept
+    virtual void_t on_update( motor::demo::iscene::update_data_cref_t ud ) noexcept
     {
         _own_mmgr->on_update();
         this_t::on_update_stage1( ud );
@@ -582,24 +584,24 @@ class intro_scene : public iscene
 
     //************************************************************************************
     virtual void_t on_resize(
-        demos::window_type const, uint_t const width, uint_t const height ) noexcept
+        motor::demo::window_type const, uint_t const width, uint_t const height ) noexcept
     {
     }
 
     //************************************************************************************
-    virtual void_t on_graphics( demos::iscene::on_graphics_data_in_t ) noexcept {}
+    virtual void_t on_graphics( motor::demo::iscene::on_graphics_data_in_t ) noexcept {}
 
     //************************************************************************************
-    virtual void_t on_render_init( demos::iscene::on_render_data_in_t rd,
+    virtual void_t on_render_init( motor::demo::iscene::on_render_data_in_t rd,
         motor::graphics::gen4::frontend::fence_funk_t funk ) noexcept
     {
 
-        if( rd.wt == demos::window_type::debug )
+        if( rd.wt == motor::demo::window_type::debug )
         {
             rd.fe->configure< motor::graphics::state_object_t >( _root_so );
         }
 
-        if( rd.wt == demos::window_type::production )
+        if( rd.wt == motor::demo::window_type::production )
         {
             rd.fe->configure< motor::graphics::state_object_t >( _final_so );
 
@@ -615,17 +617,17 @@ class intro_scene : public iscene
     }
 
     //************************************************************************************
-    virtual void_t on_render_deinit( demos::iscene::on_render_data_in_t rd,
+    virtual void_t on_render_deinit( motor::demo::iscene::on_render_data_in_t rd,
         motor::graphics::gen4::frontend::fence_funk_t funk ) noexcept
     {
         _own_mmgr->on_render_release( rd.fe );
 
-        if( rd.wt == demos::window_type::debug )
+        if( rd.wt == motor::demo::window_type::debug )
         {
             rd.fe->release< motor::graphics::state_object_t >( _root_so );
         }
 
-        if( rd.wt == demos::window_type::production )
+        if( rd.wt == motor::demo::window_type::production )
         {
             rd.fe->release< motor::graphics::state_object_t >( _root_so );
             rd.fe->release< motor::graphics::state_object_t >( _final_so );
@@ -639,13 +641,13 @@ class intro_scene : public iscene
     }
 
     //************************************************************************************
-    virtual void_t on_frame_done( demos::iscene::on_frame_done_data_in_t ) noexcept
+    virtual void_t on_frame_done( motor::demo::iscene::on_frame_done_data_in_t ) noexcept
     {
         _own_mmgr->on_frame_done();
     }
 
     //************************************************************************************
-    virtual void_t on_render_debug( demos::iscene::on_render_data_in_t rd ) noexcept
+    virtual void_t on_render_debug( motor::demo::iscene::on_render_data_in_t rd ) noexcept
     {
         _own_mmgr->on_render( rd.fe );
 
@@ -655,14 +657,14 @@ class intro_scene : public iscene
             motor::gfx::generic_camera_mtr_t cam = _cameras[ _cam_id ].second;
             // cam->set_dims( 1000.0f, 1000.0f, 1.0f, 1000.0f) ;
             motor::scene::render_visitor_t vis(
-                demos::to_id( demos::msl_id::default_id ), rd.fe, cam );
+                motor::demo::to_id( motor::demo::msl_id::default_id ), rd.fe, cam );
             motor::scene::node_t::traverser( _root ).apply( &vis );
             rd.fe->pop( motor::graphics::gen4::backend::pop_type::render_state );
         }
     }
 
     //************************************************************************************
-    virtual void_t on_render_final_offscreen( demos::iscene::on_render_data_in_t rd ) noexcept
+    virtual void_t on_render_final_offscreen( motor::demo::iscene::on_render_data_in_t rd ) noexcept
     {
         // make shadow pass for sun light
         {
@@ -670,7 +672,7 @@ class intro_scene : public iscene
             rd.fe->push( _shadow_depth_so );
             motor::gfx::generic_camera_mtr_t cam = _sun_cam;
             motor::scene::render_visitor_t vis(
-                demos::to_id( demos::msl_id::shadow_depth_id ), 0, rd.fe, cam );
+                motor::demo::to_id( motor::demo::msl_id::shadow_depth_id ), 0, rd.fe, cam );
             motor::scene::node_t::traverser( _root ).apply( &vis );
             rd.fe->pop( motor::graphics::gen4::backend::pop_type::render_state );
             rd.fe->unuse( motor::graphics::gen4::backend::unuse_type::framebuffer );
@@ -683,7 +685,7 @@ class intro_scene : public iscene
             rd.fe->push( _shadow_accum_so );
             motor::gfx::generic_camera_mtr_t cam = _cameras[ _cam_id ].second;
             motor::scene::render_visitor_t vis(
-                demos::to_id( demos::msl_id::shadow_accum_id ), rd.fe, cam );
+                motor::demo::to_id( motor::demo::msl_id::shadow_accum_id ), rd.fe, cam );
             motor::scene::node_t::traverser( _root ).apply( &vis );
             rd.fe->pop( motor::graphics::gen4::backend::pop_type::render_state );
             rd.fe->unuse( motor::graphics::gen4::backend::unuse_type::framebuffer );
@@ -692,7 +694,7 @@ class intro_scene : public iscene
     }
 
     //************************************************************************************
-    virtual void_t on_render_final_depth_pass( demos::iscene::on_render_data_in_t rd ) noexcept
+    virtual void_t on_render_final_depth_pass( motor::demo::iscene::on_render_data_in_t rd ) noexcept
     {
         if( _cam_id != size_t( -1 ) )
         {
@@ -700,7 +702,7 @@ class intro_scene : public iscene
             {
                 motor::gfx::generic_camera_mtr_t cam = _cameras[ _cam_id ].second;
                 motor::scene::render_visitor_t vis(
-                    demos::to_id( demos::msl_id::depth_pass_id ), rd.fe, cam );
+                    motor::demo::to_id( motor::demo::msl_id::depth_pass_id ), rd.fe, cam );
 
                 motor::scene::node_t::traverser( _root ).apply( &vis );
             }
@@ -710,7 +712,7 @@ class intro_scene : public iscene
     }
 
     //************************************************************************************
-    virtual void_t on_render_final( demos::iscene::on_render_data_in_t rd ) noexcept
+    virtual void_t on_render_final( motor::demo::iscene::on_render_data_in_t rd ) noexcept
     {
         _own_mmgr->on_render( rd.fe );
 
@@ -727,7 +729,7 @@ class intro_scene : public iscene
                 motor::gfx::generic_camera_mtr_t cam = _cameras[ _cam_id ].second;
 
                 motor::scene::light_pass_render_visitor_t vis(
-                    demos::to_id( demos::msl_id::shadow_light_pass_id ), 1, rd.fe, cam, &dl, &sd );
+                    motor::demo::to_id( motor::demo::msl_id::shadow_light_pass_id ), 1, rd.fe, cam, &dl, &sd );
 
                 motor::scene::node_t::traverser( _root ).apply( &vis );
             }
@@ -737,11 +739,11 @@ class intro_scene : public iscene
     }
 
     //************************************************************************************
-    virtual void_t on_tool( demos::iscene::on_tool_data_in_t ) noexcept
+    virtual void_t on_tool( motor::demo::iscene::on_tool_data_in_t ) noexcept
     {
         // SECTION: cameras
         {
-            auto cams = _cc.get_cameras();
+            auto cams = _cc.borrow_cameras();
 
             if( cams.size() > 0 )
             {

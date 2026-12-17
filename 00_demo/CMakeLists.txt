@@ -1,23 +1,7 @@
 
 set( app_name 00_demo )
 
-set( commons 
-  "../common/audio_analysis.h"
-    "../common/audio_analysis.cpp"
-    "../common/scene/iscene.h"
-    "../common/scene/dummy_scene.hpp"
-    "../common/scene/simple_gltf_scene.hpp"
-    "../common/scene/scene_manager.h"
-    "../common/scene/scene_manager.cpp"
-    "../common/the_app/the_app.h"
-    "../common/the_app/the_app.cpp"
-    "../common/the_app/on_audio.cpp"
-    "../common/the_app/on_tool.cpp"
-    "../common/camera_collector.hpp"
-    "../common/msl_component_collector.hpp"
 
-    "../common/types.hpp"
-)
 
 set( scenes 
     "scenes/00_intro_scene.h"
@@ -29,8 +13,7 @@ set( scenes
 set( sources
     "main.h"
     "main.cpp"
-    
-    ${commons}
+
     ${scenes}
     
     )
@@ -39,6 +22,7 @@ motor_vs_src_dir( sources )
 
 add_executable( ${app_name} ${sources} ) 
 target_link_libraries( ${app_name} 
+      PUBLIC motor::demo
       PUBLIC motor::io 
       PUBLIC motor::concurrent 
       PUBLIC motor::memory

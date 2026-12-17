@@ -1,9 +1,10 @@
 
 #include "main.h"
-#include "../../common/the_app/the_app.h"
 
-#include "../../common/scene/dummy_scene.hpp"
-#include "../../common/scene/stalled_scene.hpp"
+#include <motor/demo/the_app/the_app.h>
+#include <motor/demo/scene/dummy_scene.hpp>
+#include <motor/demo/scene/stalled_scene.hpp>
+
 
 #include <motor/application/carrier.h>
 #include <motor/platform/global.h>
@@ -20,15 +21,15 @@ int main( int argc, char ** argv )
 
     using namespace motor::core::types;
 
-    demos::the_app_mtr_t app = nullptr;
+    motor::demo::the_app_mtr_t app = nullptr;
 
     // init scenes
     {
-        demos::scene_manager_t sm;
+        motor::demo::scene_manager_t sm;
 #if 1
         {
-            demos::scene_manager_t::add_scene_data asd;
-            asd.sptr = motor::shared( demos::dummy_scene( "Dummy scene 1" ) );
+            motor::demo::scene_manager_t::add_scene_data asd;
+            asd.sptr = motor::shared( motor::demo::dummy_scene( "Dummy scene 1" ) );
 
             sm.add_scene( std::move( asd ) );
         }
@@ -36,8 +37,8 @@ int main( int argc, char ** argv )
 
 #if 1
         {
-            demos::scene_manager_t::add_scene_data asd;
-            asd.sptr = motor::shared( demos::dummy_scene( "Dummy scene 2" ) );
+            motor::demo::scene_manager_t::add_scene_data asd;
+            asd.sptr = motor::shared( motor::demo::dummy_scene( "Dummy scene 2" ) );
 
             sm.add_scene( std::move( asd ) );
         }
@@ -45,8 +46,8 @@ int main( int argc, char ** argv )
 
 #if 1
         {
-            demos::scene_manager_t::add_scene_data asd;
-            asd.sptr = motor::shared( demos::stalled_scene( "Defered scene 3" ) );
+            motor::demo::scene_manager_t::add_scene_data asd;
+            asd.sptr = motor::shared( motor::demo::stalled_scene( "Defered scene 3" ) );
 
             sm.add_scene( std::move( asd ) );
         }
@@ -54,14 +55,14 @@ int main( int argc, char ** argv )
 
 #if 1
         {
-            demos::scene_manager_t::add_scene_data asd;
-            asd.sptr = motor::shared( demos::dummy_scene( "Dummy scene 4" ) );
+            motor::demo::scene_manager_t::add_scene_data asd;
+            asd.sptr = motor::shared( motor::demo::dummy_scene( "Dummy scene 4" ) );
 
             sm.add_scene( std::move( asd ) );
         }
 #endif
 
-        app = motor::shared( demos::the_app( std::move( sm ) ) );
+        app = motor::shared( motor::demo::the_app( motor::io::path_t( DATAPATH ), std::move( sm ) ) );
     }
 
     motor::application::carrier_mtr_t carrier =
