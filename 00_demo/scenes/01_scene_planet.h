@@ -81,7 +81,8 @@ class scene_01_planet : public motor::demo::iscene
     motor::vector< kick_controller_data > _kick_controllers;
 
     motor::wire::trigger_filter_node_mtr_t _time_trigger = nullptr;
-    size_t _fid_zero_one = size_t( -1 );
+    size_t _fid_zero_one_satellite = size_t( -1 );
+    size_t _fid_zero_one_orbit = size_t( -1 );
     size_t _f1_pingpong = size_t( -1 );
 
     motor::wire::trigger_filter_node_mtr_t _kick_trigger = nullptr;
@@ -343,80 +344,14 @@ class scene_01_planet : public motor::demo::iscene
     }
 
     //**********************************************************************************************
-    void_t init_object_from_file( motor::string_in_t prefix, motor::io::location_cref_t loc,
-        motor::gfx::msl_manager_mtr_t mmgr ) noexcept
-    {
-        this_t::satellite_object_t so;
-        so.prefix = prefix;
-
-        motor::scene::logic_group_t root;
-        root.add_component( motor::shared( motor::scene::name_component_t( prefix ) ) );
-
-        // add imported scene
-        {
-            motor::scene::node_mtr_t imported_node = nullptr;
-
-            // make importer ready
-            {
-                motor::format::module_registry_mtr_t mod_reg =
-                    motor::format::global::register_default_modules(
-                        motor::shared( motor::format::module_registry_t(), "mod registry" ) );
-
-                // import the gltf asset.
-                {
-                    motor::property::property_sheet_t ps;
-                    ps.add_property< motor::string_t >( "base_name", prefix );
-
-                    auto * ret_item =
-                        mod_reg->import_from( loc, _db, motor::shared( std::move( ps ) ) ).get();
-
-                    if( auto * scene_item =
-                            dynamic_cast< motor::format::scene_item_ptr_t >( ret_item );
-                        scene_item != nullptr )
-                    {
-                        imported_node = motor::move( scene_item->root );
-
-                        so.gltf_node = motor::move( scene_item->start_node );
-                        so.merger_node = motor::move( scene_item->merger_node );
-                        so.animations = std::move( scene_item->animations );
-                    }
-                    else
-                    {
-                        motor::log::global_t::critical( "Failed to load gltf file." );
-                        std::exit( 1 );
-                    }
-
-                    ret_item->release();
-                    motor::release( motor::move( ret_item ) );
-                }
-
-                motor::release( motor::move( mod_reg ) );
-            }
-            root.add_child( motor::move( imported_node ) );
-        }
-
-        so.root = motor::shared( std::move( root ) );
-
-        _satellites.emplace_back( std::move( so ) );
-
-#if 0
-        {
-            _gvw.build( _gv, so.gltf_node, motor::math::vec2f_t( 0.0f, 200.0f ) );
-        }
-#endif
-    }
-
-    //**********************************************************************************************
     void_t init_scene_from_file( motor::string_in_t prefix, motor::io::location_cref_t loc,
         motor::gfx::msl_manager_mtr_t mmgr ) noexcept
     {
+        motor::format::module_registry_mtr_t mod_reg =
+            motor::format::global::register_default_modules(
+                motor::shared( motor::format::module_registry_t(), "mod registry" ) );
 
-#if 1
         {
-            motor::format::module_registry_mtr_t mod_reg =
-                motor::format::global::register_default_modules(
-                    motor::shared( motor::format::module_registry_t(), "mod registry" ) );
-
             // release
             {
                 motor::wire::release( motor::move( _gltf_time_node ) );
@@ -438,111 +373,45 @@ class scene_01_planet : public motor::demo::iscene
 
             _gltf_time_node->borrow_time_is()->connect( motor::share( _time ) );
 
-            _root = motor::move( imported_data.root ) ;
+            _root = motor::move( imported_data.root );
 
-            _animations = std::move( imported_data.animations ) ;
-            _cs = std::move( imported_data.cam_sequence ) ;
+            _animations = std::move( imported_data.animations );
+            _cs = std::move( imported_data.cam_sequence );
         }
 
-#else
+        {
+            auto const loc2 = motor::io::location_t( "01_scene_planet.teapot.gltf" );
+            this_t::init_object_from_file( "teapot", loc2, mmgr, mod_reg );
+        }
+
+        motor::release( motor::move( mod_reg ) );
+    }
+
+    //**********************************************************************************************
+    void_t init_object_from_file( motor::string_in_t prefix, motor::io::location_cref_t loc,
+        motor::gfx::msl_manager_mtr_t mmgr, motor::format::module_registry_mtr_t mod_reg ) noexcept
+    {
+        this_t::satellite_object_t so;
+        so.prefix = prefix;
+
+        motor::scene::node_mtr_t imported_node = nullptr;
+
         motor::scene::logic_group_t root;
         root.add_component( motor::shared( motor::scene::name_component_t( prefix ) ) );
 
-        // add imported scene
-        {
-            motor::scene::node_mtr_t imported_node = nullptr;
+        auto imported_data = motor::demo::loader::from_gltf( loc, prefix, mod_reg, _db );
 
-            auto rs = motor::shared( motor::scene::logic_group_t() );
+        imported_node = motor::move( imported_data.root );
 
-// for now, no render states in the scene graph.
-// the base render states are set before the particular
-// scene is rendered.
-#if 0
-                {
-                    auto rsc =
-                        motor::scene::render_settings_component_t( motor::share( _root_so ) );
+        so.gltf_node = motor::move( imported_data.gltf_time_node );
+        so.merger_node = motor::move( imported_data.merger );
+        so.animations = std::move( imported_data.animations );
 
-                    rs->add_component( motor::shared( std::move( rsc ) ) );
+        root.add_child( motor::move( imported_node ) );
 
-                    rs->add_component(
-                        motor::shared( motor::scene::name_component_t( "Render Settings" ) ) );
-                }
-#endif
+        so.root = motor::shared( std::move( root ) );
 
-            // make importer ready
-            {
-                motor::format::module_registry_mtr_t mod_reg =
-                    motor::format::global::register_default_modules(
-                        motor::shared( motor::format::module_registry_t(), "mod registry" ) );
-
-                // import the gltf asset.
-                {
-                    motor::property::property_sheet_t ps;
-                    ps.add_property< motor::string_t >( "base_name", prefix );
-
-                    auto item = mod_reg->import_from( loc, _db, motor::shared( std::move( ps ) ) );
-
-                    auto * ret_item = item.get();
-
-                    if( auto * scene_item =
-                            dynamic_cast< motor::format::scene_item_ptr_t >( ret_item );
-                        scene_item != nullptr )
-                    {
-                        imported_node = motor::move( scene_item->root );
-
-                        motor::wire::release( motor::move( _gltf_time_node ) );
-                        motor::wire::release( motor::move( _merger ) );
-
-                        _gltf_time_node = motor::move( scene_item->start_node );
-                        _merger = motor::move( scene_item->merger_node );
-
-                        _start_node->then( motor::share( _gltf_time_node ) );
-                        _merger->then( motor::share( _end_node ) );
-
-                        _gltf_time_node->borrow_time_is()->connect( motor::share( _time ) );
-
-                        // camera sequence
-                        {
-                            for( auto & csi : _cs )
-                                motor::release( motor::move( csi.cam ) );
-
-                            _cs.clear();
-
-                            for( auto & i : scene_item->camera_sequence )
-                            {
-                                this_t::camera_sequence_item csi;
-                                csi.cam = motor::move( i.cam );
-                                csi.start = i.start;
-                                csi.end = i.end;
-                                _cs.emplace_back( csi );
-                            }
-                        }
-
-                        _animations = std::move( scene_item->animations );
-                    }
-                    else
-                    {
-                        motor::log::global_t::critical( "Failed to load gltf file." );
-                        std::exit( 1 );
-                    }
-
-                    ret_item->release();
-                    motor::release( motor::move( ret_item ) );
-                }
-
-                motor::release( motor::move( mod_reg ) );
-            }
-            rs->add_child( motor::move( imported_node ) );
-            root.add_child( motor::move( rs ) );
-        }
-
-        motor::release( motor::move( _root ) );
-        _root = motor::shared( std::move( root ) );
-#endif
-        {
-            auto const loc2 = motor::io::location_t( "01_scene_planet.teapot.gltf" );
-            this_t::init_object_from_file( "teapot", loc2, mmgr );
-        }
+        _satellites.emplace_back( std::move( so ) );
     }
 
     //**************************************************************************************
@@ -769,15 +638,38 @@ class scene_01_planet : public motor::demo::iscene
             auto tgn =
                 motor::shared( motor::wire::trigger_filter_node_t( "base time trigger node" ) );
 
-            // [0;1]
+            tgn->connect_time_is( motor::share( _time ) );
+
+            // [0;1] - satellite
             {
                 auto const f0 = tgn->add_filter(
                     [ & ]( motor::wire::trigger_filter_node_t::filter_data const & d )
                 { return std::fmod( d.time, 1.0f ); }, { .duration = -1.0f } );
-
-                tgn->connect_time_is( motor::share( _time ) );
                 tgn->connect_signal_is( f0, motor::share( _time ) );
-                _fid_zero_one = f0;
+                _fid_zero_one_satellite = f0;
+            }
+
+            // [0;1] - orbit
+            {
+                auto const f0 = tgn->add_filter(
+                    [ & ]( motor::wire::trigger_filter_node_t::filter_data const & d )
+                { return std::fmod( d.time, 5.0f ) / 5.0f; }, { .duration = -1.0f } );
+                tgn->connect_signal_is( f0, motor::share( _time ) );
+                _fid_zero_one_orbit = f0;
+            }
+
+            // attach correct timer node to 1st orbit
+            {
+                auto iter = std::find_if( _animations.begin(), _animations.end(),
+                    [ & ]( auto const & item ) { return item.name == "satellite.01.orbit"; } );
+
+                if( iter != _animations.end() )
+                {
+                    tgn->then( motor::share( iter->node ) );
+                    iter->node->connect_time_is( tgn->get_signal_os( _fid_zero_one_orbit ).second );
+                    iter->node->set_input_mode_sec_is(
+                        motor::scene::animation_clip_node::input_mode::normalized );
+                }
             }
 
             //
@@ -809,6 +701,7 @@ class scene_01_planet : public motor::demo::iscene
                 }
             }
 
+            // the plant-sphere animation
             {
                 auto iter = std::find_if( _animations.begin(), _animations.end(),
                     [ & ]( auto const & item ) { return item.name == "sphere.rotate"; } );
@@ -992,9 +885,9 @@ class scene_01_planet : public motor::demo::iscene
                         {
                             a.weight->set_and_exchange( 1.0f );
                             // a.weight->connect_to_inputs(
-                            //   _time_trigger->get_signal_os( _fid_zero_one ).second );
+                            //   _time_trigger->get_signal_os( _fid_zero_one_satellite ).second );
                             a.node->connect_time_is(
-                                _time_trigger->get_signal_os( _fid_zero_one ).second );
+                                _time_trigger->get_signal_os( _fid_zero_one_satellite ).second );
                             a.node->set_input_mode_sec_is(
                                 motor::scene::animation_clip_node::input_mode::normalized );
                         }
@@ -1020,7 +913,7 @@ class scene_01_planet : public motor::demo::iscene
                         {
                             a.weight->set_and_exchange( 1.0f );
                             a.node->connect_time_is(
-                                _time_trigger->get_signal_os( _fid_zero_one ).second );
+                                _time_trigger->get_signal_os( _fid_zero_one_satellite ).second );
                             a.node->set_input_mode_sec_is(
                                 motor::scene::animation_clip_node::input_mode::normalized );
                         }
@@ -1038,9 +931,9 @@ class scene_01_planet : public motor::demo::iscene
                         {
                             a.weight->set_and_exchange( 1.0f );
                             // a.weight->connect_to_inputs(
-                            //   _time_trigger->get_signal_os( _fid_zero_one ).second );
+                            //   _time_trigger->get_signal_os( _fid_zero_one_satellite ).second );
                             a.node->connect_time_is(
-                                _time_trigger->get_signal_os( _fid_zero_one ).second );
+                                _time_trigger->get_signal_os( _fid_zero_one_satellite ).second );
                             a.node->set_input_mode_sec_is(
                                 motor::scene::animation_clip_node::input_mode::normalized );
                         }

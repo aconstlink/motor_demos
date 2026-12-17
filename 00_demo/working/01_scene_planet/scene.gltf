@@ -128,6 +128,12 @@
 		{
 			"mesh":3,
 			"name":"outer.ring",
+			"rotation":[
+				-0.0009286462445743382,
+				0.11663062870502472,
+				-0.007907690480351448,
+				0.9931434392929077
+			],
 			"scale":[
 				4.118770122528076,
 				4.118770122528076,
@@ -307,7 +313,7 @@
 					}
 				}
 			],
-			"name":"ring.animation.base",
+			"name":"Action",
 			"samplers":[
 				{
 					"input":24,
@@ -365,7 +371,7 @@
 					}
 				}
 			],
-			"name":"sattelite.01.orbit",
+			"name":"satellite.01.orbit",
 			"samplers":[
 				{
 					"input":30,
