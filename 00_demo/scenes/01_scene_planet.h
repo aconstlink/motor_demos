@@ -209,7 +209,8 @@ class scene_01_planet : public motor::demo::iscene
         }
     };
     motor_typedef( orbit_path );
-    motor::vector< orbit_path_t > _orbits = { { "orbit.01", size_t( -1 ), 0 } };
+    motor::vector< orbit_path_t > _orbits = {
+        { "orbit.01", size_t( -1 ), 0 }, { "orbit.02", size_t( -1 ), 0 } };
 
   private: // camera
 
@@ -384,6 +385,11 @@ class scene_01_planet : public motor::demo::iscene
             this_t::init_object_from_file( "teapot", loc2, mmgr, mod_reg );
         }
 
+        {
+            auto const loc2 = motor::io::location_t( "01_scene_planet.suzanne.gltf" );
+            this_t::init_object_from_file( "suzanne", loc2, mmgr, mod_reg );
+        }
+
         motor::release( motor::move( mod_reg ) );
     }
 
@@ -478,9 +484,10 @@ class scene_01_planet : public motor::demo::iscene
         for( auto & s : _satellites )
         {
             motor::scene::add_msl_to_set_visitor_t v(
-                motor::demo::to_id( msl_id ), motor::move( msl ) );
+                motor::demo::to_id( msl_id ), motor::share( msl ) );
             motor::scene::node_t::traverser( s.root ).apply( &v );
         }
+        motor::release( motor::move( msl ) );
     }
 
     //**************************************************************************************
