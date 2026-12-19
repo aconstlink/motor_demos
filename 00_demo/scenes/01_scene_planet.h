@@ -405,13 +405,13 @@ class scene_01_planet : public motor::demo::iscene
     {
         auto imported_data = motor::demo::loader::from_gltf( loc, prefix, mod_reg, _db );
 
-        this_t::satellite_object_t so;        
+        this_t::satellite_object_t so;
 
         {
             so.prefix = prefix;
-        so.gltf_node = motor::move( imported_data.gltf_time_node );
-        so.merger_node = motor::move( imported_data.merger );
-        so.animations = std::move( imported_data.animations );
+            so.gltf_node = motor::move( imported_data.gltf_time_node );
+            so.merger_node = motor::move( imported_data.merger );
+            so.animations = std::move( imported_data.animations );
         }
 
         {
