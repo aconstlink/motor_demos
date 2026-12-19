@@ -37,7 +37,7 @@
 				1,
 				2,
 				6,
-				13
+				14
 			]
 		}
 	],
@@ -150,14 +150,14 @@
 		{
 			"name":"orbit.01",
 			"rotation":[
-				0.07172050327062607,
-				0.7034598588943481,
-				0.10508980602025986,
-				0.6992543339729309
+				0.09573420137166977,
+				0.7005958557128906,
+				0.08111652731895447,
+				0.70243901014328
 			],
 			"translation":[
-				0.07752669602632523,
-				-1.6285326480865479,
+				-0.03396864980459213,
+				-1.6300232410430908,
 				6.364492416381836
 			]
 		},
@@ -182,12 +182,26 @@
 			]
 		},
 		{
+			"name":"orbit.03",
+			"rotation":[
+				-0.1840810775756836,
+				0.7347808480262756,
+				-0.022342920303344727,
+				0.6524661183357239
+			],
+			"translation":[
+				0.7604008913040161,
+				2.82003116607666,
+				8.945569038391113
+			]
+		},
+		{
 			"name":"orbit.path.01",
 			"rotation":[
-				0.12502385675907135,
-				0.002974211471155286,
-				0.023595718666911125,
-				0.9918686747550964
+				0.12505243718624115,
+				-0.0013028639368712902,
+				-0.01033620722591877,
+				0.9920954704284668
 			]
 		},
 		{
@@ -224,9 +238,10 @@
 				9,
 				10,
 				11,
-				12
+				12,
+				13
 			],
-			"name":"satellites"
+			"name":"orbits"
 		}
 	],
 	"cameras":[
@@ -385,6 +400,37 @@
 					"input":20,
 					"interpolation":"LINEAR",
 					"output":26
+				}
+			]
+		},
+		{
+			"channels":[
+				{
+					"sampler":0,
+					"target":{
+						"node":10,
+						"path":"translation"
+					}
+				},
+				{
+					"sampler":1,
+					"target":{
+						"node":10,
+						"path":"rotation"
+					}
+				}
+			],
+			"name":"satellite.03.orbit",
+			"samplers":[
+				{
+					"input":27,
+					"interpolation":"LINEAR",
+					"output":28
+				},
+				{
+					"input":27,
+					"interpolation":"LINEAR",
+					"output":29
 				}
 			]
 		}
@@ -731,6 +777,30 @@
 			"componentType":5126,
 			"count":121,
 			"type":"VEC4"
+		},
+		{
+			"bufferView":27,
+			"componentType":5126,
+			"count":241,
+			"max":[
+				10
+			],
+			"min":[
+				0
+			],
+			"type":"SCALAR"
+		},
+		{
+			"bufferView":28,
+			"componentType":5126,
+			"count":241,
+			"type":"VEC3"
+		},
+		{
+			"bufferView":29,
+			"componentType":5126,
+			"count":241,
+			"type":"VEC4"
 		}
 	],
 	"bufferViews":[
@@ -882,11 +952,26 @@
 			"buffer":0,
 			"byteLength":1936,
 			"byteOffset":219828
+		},
+		{
+			"buffer":0,
+			"byteLength":964,
+			"byteOffset":221764
+		},
+		{
+			"buffer":0,
+			"byteLength":2892,
+			"byteOffset":222728
+		},
+		{
+			"buffer":0,
+			"byteLength":3856,
+			"byteOffset":225620
 		}
 	],
 	"buffers":[
 		{
-			"byteLength":221764,
+			"byteLength":229476,
 			"uri":"scene.bin"
 		}
 	]

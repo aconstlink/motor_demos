@@ -83,6 +83,7 @@ class scene_01_planet : public motor::demo::iscene
     motor::wire::trigger_filter_node_mtr_t _time_trigger = nullptr;
     size_t _fid_zero_one_satellite = size_t( -1 );
     size_t _fid_zero_one_orbit = size_t( -1 );
+    size_t _fid_zero_one_orbit_2 = size_t( -1 );
     size_t _f1_pingpong = size_t( -1 );
 
     motor::wire::trigger_filter_node_mtr_t _kick_trigger = nullptr;
@@ -209,8 +210,8 @@ class scene_01_planet : public motor::demo::iscene
         }
     };
     motor_typedef( orbit_path );
-    motor::vector< orbit_path_t > _orbits = {
-        { "orbit.01", size_t( -1 ), 0 }, { "orbit.02", size_t( -1 ), 0 } };
+    motor::vector< orbit_path_t > _orbits = { { "orbit.01", size_t( -1 ), 0 },
+        { "orbit.02", size_t( -1 ), 0 }, { "orbit.03", size_t( -1 ), 0 } };
 
   private: // camera
 
@@ -386,6 +387,11 @@ class scene_01_planet : public motor::demo::iscene
         }
 
         {
+            auto const loc2 = motor::io::location_t( "01_scene_planet.statue.gltf" );
+            this_t::init_object_from_file( "statue", loc2, mmgr, mod_reg );
+        }
+
+        {
             auto const loc2 = motor::io::location_t( "01_scene_planet.suzanne.gltf" );
             this_t::init_object_from_file( "suzanne", loc2, mmgr, mod_reg );
         }
@@ -397,25 +403,23 @@ class scene_01_planet : public motor::demo::iscene
     void_t init_object_from_file( motor::string_in_t prefix, motor::io::location_cref_t loc,
         motor::gfx::msl_manager_mtr_t mmgr, motor::format::module_registry_mtr_t mod_reg ) noexcept
     {
-        this_t::satellite_object_t so;
-        so.prefix = prefix;
-
-        motor::scene::node_mtr_t imported_node = nullptr;
-
-        motor::scene::logic_group_t root;
-        root.add_component( motor::shared( motor::scene::name_component_t( prefix ) ) );
-
         auto imported_data = motor::demo::loader::from_gltf( loc, prefix, mod_reg, _db );
 
-        imported_node = motor::move( imported_data.root );
+        this_t::satellite_object_t so;        
 
+        {
+            so.prefix = prefix;
         so.gltf_node = motor::move( imported_data.gltf_time_node );
         so.merger_node = motor::move( imported_data.merger );
         so.animations = std::move( imported_data.animations );
+        }
 
-        root.add_child( motor::move( imported_node ) );
-
-        so.root = motor::shared( std::move( root ) );
+        {
+            motor::scene::logic_group_t root;
+            root.add_component( motor::shared( motor::scene::name_component_t( prefix ) ) );
+            root.add_child( motor::move( imported_data.root ) );
+            so.root = motor::shared( std::move( root ) );
+        }
 
         _satellites.emplace_back( std::move( so ) );
     }
@@ -665,6 +669,15 @@ class scene_01_planet : public motor::demo::iscene
                 _fid_zero_one_orbit = f0;
             }
 
+            // [0;1] - orbit
+            {
+                auto const f0 = tgn->add_filter(
+                    [ & ]( motor::wire::trigger_filter_node_t::filter_data const & d )
+                { return std::fmod( d.time, 10.0f ) / 10.0f; }, { .duration = -1.0f } );
+                tgn->connect_signal_is( f0, motor::share( _time ) );
+                _fid_zero_one_orbit_2 = f0;
+            }
+
             // attach correct timer node to 1st orbit
             {
                 auto iter = std::find_if( _animations.begin(), _animations.end(),
@@ -674,6 +687,35 @@ class scene_01_planet : public motor::demo::iscene
                 {
                     tgn->then( motor::share( iter->node ) );
                     iter->node->connect_time_is( tgn->get_signal_os( _fid_zero_one_orbit ).second );
+                    iter->node->set_input_mode_sec_is(
+                        motor::scene::animation_clip_node::input_mode::normalized );
+                }
+            }
+
+            // attach correct timer node to 2nd orbit
+            {
+                auto iter = std::find_if( _animations.begin(), _animations.end(),
+                    [ & ]( auto const & item ) { return item.name == "satellite.02.orbit"; } );
+
+                if( iter != _animations.end() )
+                {
+                    tgn->then( motor::share( iter->node ) );
+                    iter->node->connect_time_is( tgn->get_signal_os( _fid_zero_one_orbit ).second );
+                    iter->node->set_input_mode_sec_is(
+                        motor::scene::animation_clip_node::input_mode::normalized );
+                }
+            }
+
+            // attach correct timer node to 3nd orbit
+            {
+                auto iter = std::find_if( _animations.begin(), _animations.end(),
+                    [ & ]( auto const & item ) { return item.name == "satellite.03.orbit"; } );
+
+                if( iter != _animations.end() )
+                {
+                    tgn->then( motor::share( iter->node ) );
+                    iter->node->connect_time_is(
+                        tgn->get_signal_os( _fid_zero_one_orbit_2 ).second );
                     iter->node->set_input_mode_sec_is(
                         motor::scene::animation_clip_node::input_mode::normalized );
                 }
