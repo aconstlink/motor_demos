@@ -1,10 +1,10 @@
 
 #include "main.h"
 
-#include "scenes/00_intro_scene.h"
-#include "scenes/01_scene_planet.h"
-#include "scenes/02_scene.h"
-#include "scenes/03_outro_scene.h"
+#include "scenes/00_intro_scene/00_intro_scene.h"
+#include "scenes/01_scene_planet/01_scene_planet.h"
+#include "scenes/02_scene/02_scene.h"
+#include "scenes/03_outro_scene/03_outro_scene.h"
 
 #include <motor/demo/the_app/the_app.h>
 

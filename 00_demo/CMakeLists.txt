@@ -4,10 +4,12 @@ set( app_name 00_demo )
 
 
 set( scenes 
-    "scenes/00_intro_scene.h"
-    "scenes/01_scene_planet.h"
-    "scenes/02_scene.h"
-    "scenes/03_outro_scene.h"
+    "scenes/00_intro_scene/00_intro_scene.h"
+    "scenes/01_scene_planet/01_scene_planet.h"
+    "scenes/01_scene_planet/orbit.hpp"
+    "scenes/01_scene_planet/satellite.hpp"
+    "scenes/02_scene/02_scene.h"
+    "scenes/03_outro_scene/03_outro_scene.h"
 )
 
 set( sources
@@ -38,8 +40,6 @@ target_link_libraries( ${app_name}
 
     set( data_path ${CMAKE_CURRENT_LIST_DIR} ) 
     target_compile_definitions( ${app_name} PUBLIC -DDATAPATH="${data_path}")
-
-motor_vs_src_dir( ${sources} ) 
 
 install( TARGETS ${app_name} EXPORT suites-targets 
    RUNTIME DESTINATION bin )

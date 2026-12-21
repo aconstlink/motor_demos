@@ -1,6 +1,7 @@
 #pragma once
 
-#include <cmath>
+#include "orbit.hpp"
+#include "satellite.hpp"
 
 #include <motor/demo/scene/iscene.h>
 #include <motor/demo/scene/loader.hpp>
@@ -40,6 +41,7 @@
 #include <motor/concurrent/global.h>
 
 #include <numbers>
+#include <cmath>
 
 /////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //
@@ -82,7 +84,8 @@ class scene_01_planet : public motor::demo::iscene
 
     motor::wire::trigger_filter_node_mtr_t _time_trigger = nullptr;
     size_t _fid_zero_one_satellite = size_t( -1 );
-    size_t _fid_zero_one_orbit = size_t( -1 );
+    size_t _fid_zero_one_orbit_0 = size_t( -1 );
+    size_t _fid_zero_one_orbit_1 = size_t( -1 );
     size_t _fid_zero_one_orbit_2 = size_t( -1 );
     size_t _f1_pingpong = size_t( -1 );
 
@@ -129,6 +132,17 @@ class scene_01_planet : public motor::demo::iscene
     motor_typedef( satellite_object );
     motor::vector< satellite_object_t > _satellites;
 
+#if 1
+
+    // clang-format off
+    motor::vector< demos::planet::orbit_t > _orbits = { 
+        { .name = "orbit.01", .anchor = nullptr, .satellite_id = size_t( -1 ), .tsm = {}, .clip_time = nullptr },
+        { .name = "orbit.02", .anchor = nullptr, .satellite_id = size_t( -1 ), .tsm = {}, .clip_time = nullptr },
+        { .name = "orbit.03", .anchor = nullptr, .satellite_id = size_t( -1 ), .tsm = {}, .clip_time = nullptr } 
+    };
+    // clang-format on
+
+#else
     // describes the orbit
     struct orbit_path
     {
@@ -212,6 +226,7 @@ class scene_01_planet : public motor::demo::iscene
     motor_typedef( orbit_path );
     motor::vector< orbit_path_t > _orbits = { { "orbit.01", size_t( -1 ), 0 },
         { "orbit.02", size_t( -1 ), 0 }, { "orbit.03", size_t( -1 ), 0 } };
+#endif
 
   private: // camera
 
@@ -327,9 +342,6 @@ class scene_01_planet : public motor::demo::iscene
 
         for( auto & o : _orbits )
         {
-            o.satellite_id = size_t( -1 );
-            o.time_point_ms = 0;
-            o.tsm = orbit_path_t::state_machine_t{};
             o.init_transitions();
         }
     }
@@ -662,20 +674,38 @@ class scene_01_planet : public motor::demo::iscene
 
             // [0;1] - orbit
             {
-                auto const f0 = tgn->add_filter(
+                auto const fid = tgn->add_filter(
                     [ & ]( motor::wire::trigger_filter_node_t::filter_data const & d )
-                { return std::fmod( d.time, 5.0f ) / 5.0f; }, { .duration = -1.0f } );
-                tgn->connect_signal_is( f0, motor::share( _time ) );
-                _fid_zero_one_orbit = f0;
+                {
+                    float_t const dur = 5.0f;
+                    return std::fmod( d.time, dur ) / dur;
+                }, { .duration = -1.0f } );
+                tgn->connect_signal_is( fid, motor::share( _time ) );
+                _fid_zero_one_orbit_0 = fid;
             }
 
             // [0;1] - orbit
             {
-                auto const f0 = tgn->add_filter(
+                auto const fid = tgn->add_filter(
                     [ & ]( motor::wire::trigger_filter_node_t::filter_data const & d )
-                { return std::fmod( d.time, 10.0f ) / 10.0f; }, { .duration = -1.0f } );
-                tgn->connect_signal_is( f0, motor::share( _time ) );
-                _fid_zero_one_orbit_2 = f0;
+                {
+                    float_t const dur = 7.0f;
+                    return std::fmod( d.time, dur ) / dur;
+                }, { .duration = -1.0f } );
+                tgn->connect_signal_is( fid, motor::share( _time ) );
+                _fid_zero_one_orbit_1 = fid;
+            }
+
+            // [0;1] - orbit
+            {
+                auto const fid = tgn->add_filter(
+                    [ & ]( motor::wire::trigger_filter_node_t::filter_data const & d )
+                {
+                    float_t const dur = 10.0f;
+                    return std::fmod( d.time, dur ) / dur;
+                }, { .duration = -1.0f } );
+                tgn->connect_signal_is( fid, motor::share( _time ) );
+                _fid_zero_one_orbit_2 = fid;
             }
 
             // attach correct timer node to 1st orbit
@@ -686,7 +716,8 @@ class scene_01_planet : public motor::demo::iscene
                 if( iter != _animations.end() )
                 {
                     tgn->then( motor::share( iter->node ) );
-                    iter->node->connect_time_is( tgn->get_signal_os( _fid_zero_one_orbit ).second );
+                    iter->node->connect_time_is(
+                        tgn->get_signal_os( _fid_zero_one_orbit_0 ).second );
                     iter->node->set_input_mode_sec_is(
                         motor::scene::animation_clip_node::input_mode::normalized );
                 }
@@ -700,7 +731,8 @@ class scene_01_planet : public motor::demo::iscene
                 if( iter != _animations.end() )
                 {
                     tgn->then( motor::share( iter->node ) );
-                    iter->node->connect_time_is( tgn->get_signal_os( _fid_zero_one_orbit ).second );
+                    iter->node->connect_time_is(
+                        tgn->get_signal_os( _fid_zero_one_orbit_1 ).second );
                     iter->node->set_input_mode_sec_is(
                         motor::scene::animation_clip_node::input_mode::normalized );
                 }
@@ -804,10 +836,12 @@ class scene_01_planet : public motor::demo::iscene
                             double_t const length_s = double_t( end_ms - begin_ms ) / 1000.0;
 
                             auto const id =
-                                tfn->add_filter( [ begin_s, length_s ]( auto const & d ) -> float {
-                                return float(
+                                tfn->add_filter( [ begin_s, length_s ]( auto const & d ) //
+                            {
+                                return float_t(
                                     begin_s + std::fmod( double_t( d.time_rel ), length_s ) );
                             }, { .duration = -1.0f } );
+
                             iter->node->connect_time_is( tfn->get_signal_os( id ).second );
                             tfn->connect_signal_is( id, motor::share( _time ) );
                             _kid_short_kick = id;
@@ -815,7 +849,7 @@ class scene_01_planet : public motor::demo::iscene
 
                         // weight
                         {
-                            auto const id = tfn->add_filter( []( auto const & d ) -> float
+                            auto const id = tfn->add_filter( []( auto const & d ) //
                             {
                                 auto const zo = d.time_rel / d.duration;
 
@@ -853,6 +887,8 @@ class scene_01_planet : public motor::demo::iscene
     {
         size_t num_attached = 0;
 
+        using orbit_t = demos::planet::orbit;
+
         // #1 : update all state machines
         for( auto & o : _orbits )
         {
@@ -860,13 +896,13 @@ class scene_01_planet : public motor::demo::iscene
 
             o.tsm.update( ud.relative,
                 [ &o, &ud, &num_attached, this ](
-                    orbit_path::state_machine_t::state_funk_params const & params )
+                    orbit_t::state_machine_t::state_funk_params const & params )
             {
-                if( params.call_type == orbit_path::state_machine_t::call_state::abort )
+                if( params.call_type == orbit_t::state_machine_t::call_state::abort )
                     return orbit_path::orbit_object_state_result::failed;
 
-                if( params.cur_state == this_t::orbit_path_t::orbit_object_state::hidden &&
-                    params.call_type == orbit_path::state_machine_t::call_state::enter )
+                if( params.cur_state == orbit_t::state::hidden &&
+                    params.call_type == orbit_t::state_machine_t::call_state::enter )
                 {
                     if( !o.has_satellite() ) return orbit_path::orbit_object_state_result::ok;
 
@@ -888,8 +924,8 @@ class scene_01_planet : public motor::demo::iscene
 
                     return orbit_path::orbit_object_state_result::ok;
                 }
-                else if( params.cur_state == this_t::orbit_path_t::orbit_object_state::appearing &&
-                         params.call_type == orbit_path::state_machine_t::call_state::enter )
+                else if( params.cur_state == orbit_t::state::appearing &&
+                         params.call_type == orbit_t::state_machine_t::call_state::enter )
                 {
                     // search for next free satellite which can be attached
                     // to the orbit.
@@ -951,8 +987,8 @@ class scene_01_planet : public motor::demo::iscene
                         _satellites[ s_id ].merger_node->then( motor::share( _end_node ) );
                     }
                 }
-                else if( params.cur_state == this_t::orbit_path_t::orbit_object_state::visible &&
-                         params.call_type == orbit_path::state_machine_t::call_state::enter )
+                else if( params.cur_state == orbit_t::state::visible &&
+                         params.call_type == orbit_t::state_machine_t::call_state::enter )
                 {
                     for( auto & a : _satellites[ o.satellite_id ].animations )
                     {
@@ -968,9 +1004,8 @@ class scene_01_planet : public motor::demo::iscene
                         }
                     }
                 }
-                else if( params.cur_state ==
-                             this_t::orbit_path_t::orbit_object_state::disappearing &&
-                         params.call_type == orbit_path::state_machine_t::call_state::enter )
+                else if( params.cur_state == orbit_t::state::disappearing &&
+                         params.call_type == orbit_t::state_machine_t::call_state::enter )
                 {
                     for( auto & a : _satellites[ o.satellite_id ].animations )
                     {
