@@ -29,14 +29,20 @@ struct orbit
     {
         ok,
         stay,
+
         failed
     };
 
-    using state_machine_t = motor::core::timed_state_machine< state, result >;
+    using
+
+        state_machine_t = motor::core::timed_state_machine< state, result >;
 
     motor::string_t name;
-    motor::scene::logic_group_mtr_t anchor = nullptr; // Borrowed from the planet scene.
-    std::size_t satellite_id = std::size_t( -1 );
+
+    // Borrowed from the main scene. 
+    // here the satellite can be attached
+    motor::scene::logic_group_mtr_t anchor = nullptr; 
+    size_t satellite_id = std::size_t( -1 );
 
     state_machine_t tsm;
     motor::wire::time_trafo_node_mtr_t clip_time = nullptr;

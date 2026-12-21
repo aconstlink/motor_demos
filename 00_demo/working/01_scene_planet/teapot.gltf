@@ -34,6 +34,9 @@
 					}
 				}
 			],
+			"extras":{
+				"motor.mix_mode":"blend"
+			},
 			"name":"satellite.appear",
 			"samplers":[
 				{
@@ -79,6 +82,9 @@
 					}
 				}
 			],
+			"extras":{
+				"motor.mix_mode":"blend"
+			},
 			"name":"satellite.rotate",
 			"samplers":[
 				{
