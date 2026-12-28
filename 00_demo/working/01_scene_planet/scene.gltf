@@ -300,7 +300,7 @@
 					}
 				}
 			],
-			"name":"Action",
+			"name":"ring.animation.base",
 			"samplers":[
 				{
 					"input":16,
@@ -358,7 +358,7 @@
 					}
 				}
 			],
-			"name":"satellite.01.orbit",
+			"name":"orbit.01.anchor",
 			"samplers":[
 				{
 					"input":22,
@@ -389,7 +389,7 @@
 					}
 				}
 			],
-			"name":"satellite.02.orbit",
+			"name":"orbit.02.anchor",
 			"samplers":[
 				{
 					"input":20,
@@ -420,7 +420,7 @@
 					}
 				}
 			],
-			"name":"satellite.03.orbit",
+			"name":"orbit.03.anchor",
 			"samplers":[
 				{
 					"input":27,

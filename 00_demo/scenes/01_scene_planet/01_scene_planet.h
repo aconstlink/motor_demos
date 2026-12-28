@@ -75,23 +75,7 @@ class scene_01_planet : public motor::demo::iscene
     motor::wire::inode_mtr_t _end_node =
         motor::shared( motor::wire::funk_node_t( "end", []( motor::wire::funk_node_mtr_t ) {} ) );
 
-    struct kick_controller_data
-    {
-        motor::wire::trigger_filter_node_mtr_t kk;
-        motor::hash_map< motor::string_t, size_t > name_to_function;
-    };
-    motor::vector< kick_controller_data > _kick_controllers;
-
-    motor::wire::trigger_filter_node_mtr_t _time_trigger = nullptr;
-    size_t _fid_zero_one_satellite = size_t( -1 );
-    size_t _fid_zero_one_orbit_0 = size_t( -1 );
-    size_t _fid_zero_one_orbit_1 = size_t( -1 );
-    size_t _fid_zero_one_orbit_2 = size_t( -1 );
-    size_t _f1_pingpong = size_t( -1 );
-
-    motor::wire::trigger_filter_node_mtr_t _kick_trigger = nullptr;
-    size_t _kid_short_kick = size_t( -1 );
-
+    // the main scene's animations
     motor::vector< motor::format::scene_item::animation_data > _animations;
 
     // 0: can start parallel work
@@ -109,34 +93,11 @@ class scene_01_planet : public motor::demo::iscene
     motor::graphics::state_object_mtr_t _final_so = nullptr;
     motor::scene::logic_group_mtr_t _root = nullptr;
 
-    motor::scene::node_mtr_t _selected = nullptr;
-
     motor::collide::aabb3f_t _world_bounds;
 
-  private: // dynamic satellite objects
-
-#if 1
+  private: // dynamic satellite and orbit objects
 
     motor::vector< demos::planet::satellite_t > _satellites;
-
-#else
-    struct satellite_object
-    {
-        motor::string_t prefix;
-
-        // attached to
-        motor::scene::logic_group_mtr_t parent = nullptr;
-
-        // the scene
-        motor::scene::node_mtr_t root = nullptr;
-
-        motor::wire::time_node_mtr_t gltf_node = nullptr;
-        motor::wire::inode_mtr_t merger_node = nullptr;
-        motor::format::scene_item::animations_t animations;
-    };
-    motor_typedef( satellite_object );
-    motor::vector< satellite_object_t > _satellites;
-#endif
 
     // clang-format off
     motor::vector< demos::planet::orbit_t > _orbits = { 
@@ -150,8 +111,6 @@ class scene_01_planet : public motor::demo::iscene
 
     size_t _cam_id = size_t( -1 );
     motor::vector< std::pair< motor::string_t, motor::gfx::generic_camera_mtr_t > > _cameras;
-
-    motor::scene::camera_collector_visitor_t _cc;
 
     motor::demo::loader::camera_sequence_t _cs;
 
@@ -176,6 +135,7 @@ class scene_01_planet : public motor::demo::iscene
     motor::gfx::primitive_render_3d_mtr_t _pr = nullptr;
 
     bool_t _draw_debug = false;
+    bool_t _show_graph = false;
 
     motor::tool::imgui::canvas_2d_t _can;
     motor::tool::imgui::graph_viewer_t _gv;
@@ -194,10 +154,6 @@ class scene_01_planet : public motor::demo::iscene
 
     size_t _reg0 = size_t( -1 );
     size_t _reg1 = size_t( -1 );
-
-  private: // generel
-
-    motor::scene::node_mtr_t _selected_node = nullptr;
 
   private: // shadow variables
 
@@ -263,26 +219,67 @@ class scene_01_planet : public motor::demo::iscene
     void_t reinit_everything( motor::string_in_t prefix, motor::io::location_cref_t loc,
         motor::gfx::msl_manager_mtr_t mmgr ) noexcept
     {
+        this_t::release_node_dump();
+
         this_t::init_scene_from_file( prefix, loc, mmgr );
         this_t::init_components( prefix, mmgr );
         this_t::create_shadow_camera_and_framebuffer( prefix );
         this_t::init_msl_manager( prefix, mmgr );
-        this_t::init_and_connect_nodes( prefix );
         this_t::init_all_orbits( prefix );
     }
 
     //**********************************************************************************************
     void_t init_all_orbits( motor::string_in_t prefix ) noexcept
     {
-        size_t i = size_t( -1 );
+        // 1. search the scene graph for the orbits' anchor for
+        //      attaching a satellite to.
         for( auto & o : _orbits )
         {
             o.init_transitions();
 
+            // search the satellites anchor in the orbit
+            // accessing the scene graph
             {
-                motor::string_t const name = "orbit." + motor::to_string( ++i );
+                motor::scene::for_each_node_visitor v(
+                    [ this, &o ]( motor::scene::for_each_node_visitor::for_each_data const & d )
+                {
+                    if( d.name != o.name ) return motor::scene::result::ok;
+
+                    if( auto * n = dynamic_cast< motor::scene::logic_group * >( d.node ) )
+                    {
+                        o.anchor = n;
+                    }
+
+                    return motor::scene::result::break_traversal;
+                } );
+                motor::scene::node_t::traverser( _root ).apply( &v );
+            }
+        }
+
+        // 2. search for the animation connected to an orbits's anchor
+        //      how fast the satellite is rotating around the planet.
+        struct
+        {
+            size_t id;
+            motor::string_t name;
+        } const entries[] = {
+            { 0, "orbit.01.anchor" },
+            { 1, "orbit.02.anchor" },
+            { 2, "orbit.03.anchor" },
+        };
+
+        // attach correct timer node to orbit anchor animation
+        for( auto const & [ id, name ] : entries )
+        {
+            auto iter = std::find_if( _animations.begin(), _animations.end(),
+                [ & ]( auto const & item ) { return item.name == name; } );
+
+            if( iter != _animations.end() )
+            {
+                auto & o = _orbits[ id ];
+
                 motor::wire::time_trafo_node_t ttn(
-                    name + ":time_trafo_node", motor::wire::time_trafo_node_t::time_mode::looped );
+                    o.name + ":ttn", motor::wire::time_trafo_node_t::time_mode::looped );
 
                 ttn.borrow_time_is()->connect( motor::share( _time ) );
                 ttn.borrow_duration_is()->set_value( 5.0f );
@@ -290,63 +287,14 @@ class scene_01_planet : public motor::demo::iscene
 
                 o.clip_time = motor::shared( std::move( ttn ) );
                 _start_node->then( motor::share( o.clip_time ) );
-            }
-        }
 
-        // attach correct timer node to 1st orbit animation
-        {
-            auto iter = std::find_if( _animations.begin(), _animations.end(),
-                [ & ]( auto const & item ) { return item.name == "satellite.01.orbit"; } );
-
-            if( iter != _animations.end() )
-            {
                 // execution path:
                 // orbit:clip_time -> animation clip wire node
-                _orbits[ 0 ].clip_time->then( motor::share( iter->node ) );
+                o.clip_time->then( motor::share( iter->node ) );
 
                 // data path:
                 // orbit:clip_time:time_os -> animation clip:time_is
-                iter->node->connect_time_is( _orbits[ 0 ].clip_time->get_time_normalized_os() );
-
-                iter->node->set_input_mode_sec_is(
-                    motor::scene::animation_clip_node::input_mode::normalized );
-            }
-        }
-
-        // attach correct timer node to 2nd orbit animation
-        {
-            auto iter = std::find_if( _animations.begin(), _animations.end(),
-                [ & ]( auto const & item ) { return item.name == "satellite.02.orbit"; } );
-
-            if( iter != _animations.end() )
-            {
-                // execution path:
-                // orbit:clip_time -> animation clip wire node
-                _orbits[ 1 ].clip_time->then( motor::share( iter->node ) );
-
-                // data path:
-                // orbit:clip_time:time_os -> animation clip:time_is
-                iter->node->connect_time_is( _orbits[ 1 ].clip_time->get_time_normalized_os() );
-
-                iter->node->set_input_mode_sec_is(
-                    motor::scene::animation_clip_node::input_mode::normalized );
-            }
-        }
-
-        // attach correct timer node to 3nd orbit animation
-        {
-            auto iter = std::find_if( _animations.begin(), _animations.end(),
-                [ & ]( auto const & item ) { return item.name == "satellite.03.orbit"; } );
-
-            if( iter != _animations.end() )
-            {
-                // execution path:
-                // orbit:clip_time -> animation clip wire node
-                _orbits[ 2 ].clip_time->then( motor::share( iter->node ) );
-
-                // data path:
-                // orbit:clip_time:time_os -> animation clip:time_is
-                iter->node->connect_time_is( _orbits[ 2 ].clip_time->get_time_normalized_os() );
+                iter->node->connect_time_is( o.clip_time->get_time_normalized_os() );
 
                 iter->node->set_input_mode_sec_is(
                     motor::scene::animation_clip_node::input_mode::normalized );
@@ -395,7 +343,7 @@ class scene_01_planet : public motor::demo::iscene
             this_t::init_satellite_from_file( "teapot", loc2, mmgr, mod_reg );
         }
 
-        #if 0
+#if 0
         {
             auto const loc2 = motor::io::location_t( "01_scene_planet.statue.gltf" );
             this_t::init_satellite_from_file( "statue", loc2, mmgr, mod_reg );
@@ -405,7 +353,7 @@ class scene_01_planet : public motor::demo::iscene
             auto const loc2 = motor::io::location_t( "01_scene_planet.suzanne.gltf" );
             this_t::init_satellite_from_file( "suzanne", loc2, mmgr, mod_reg );
         }
-        #endif
+#endif
         motor::release( motor::move( mod_reg ) );
     }
 
@@ -441,7 +389,7 @@ class scene_01_planet : public motor::demo::iscene
                     motor::scene::animation_clip_node::input_mode::normalized );
 
                 //_start_node->then( motor::share( ttn_ ) )->then( motor::share( a.node ) );
-                //a.node->connect_time_is( ttn_->get_time_local_os() );
+                // a.node->connect_time_is( ttn_->get_time_local_os() );
                 so.time_clips.emplace_back( motor::move( ttn_ ) );
             }
             // so.merger_node->then( motor::share( _end_node ) );
@@ -478,7 +426,52 @@ class scene_01_planet : public motor::demo::iscene
                 motor::log::global_t::error( "scene has no cameras." );
         }
 
-        motor::release( motor::move( _selected_node ) );
+        // update sync node
+        {
+            auto t = motor::shared( motor::wire::funk_node_t( "update sync",
+                [ = ]( motor::wire::funk_node_ptr_t ) { this->_update_sync = 2; } ) );
+
+            _node_dump.emplace_back( motor::share( t ) );
+            _end_node->then( motor::move( t ) );
+        }
+
+        // make node connections for main scene animations
+        {
+            struct
+            {
+                float_t duration;
+                motor::string_t name;
+
+            } const entries[] = {
+                { 5.0f, "ring.animation.base" },
+                { 5.0f, "sphere.rotate" },
+            };
+
+            for( auto const & [ duration, name ] : entries )
+            {
+                auto iter = std::find_if( _animations.begin(), _animations.end(),
+                    [ & ]( auto const & item ) { return item.name == name; } );
+
+                if( iter != _animations.end() )
+                {
+                    auto ttf = motor::shared( motor::wire::time_trafo_node_t(
+                        name + ":ttf", motor::wire::time_trafo_node::time_mode::looped ) );
+
+                    ttf->borrow_duration_is()->set_value( duration );
+                    ttf->borrow_time_is()->connect( motor::share( _time ) );
+                    _start_node->then( motor::share( ttf ) );
+
+                    iter->node->connect_time_is( ttf->get_time_normalized_os() );
+                    iter->node->set_input_mode_sec_is(
+                        motor::scene::animation_clip_node::input_mode::normalized );
+                    ttf->then( motor::share( iter->node ) );
+
+                    _node_dump.emplace_back( motor::move( ttf ) );
+                }
+            }
+        }
+
+        if( _show_graph ) this_t::rebuild_graph();
     }
 
     //**************************************************************************************
@@ -663,216 +656,18 @@ class scene_01_planet : public motor::demo::iscene
         }
     }
 
-    //**************************************************************************************
-    void_t init_and_connect_nodes( motor::string_in_t prefix ) noexcept
-    {
-        // reconnect nodes
-        {
-            this_t::release_node_dump();
-
-            auto t = motor::shared( motor::wire::funk_node_t( "update sync",
-                [ = ]( motor::wire::funk_node_ptr_t ) { this->_update_sync = 2; } ) );
-
-            _node_dump.emplace_back( motor::share( t ) );
-            _merger->then( motor::move( t ) );
-        }
-
-        // make node connections
-        {
-            auto tgn =
-                motor::shared( motor::wire::trigger_filter_node_t( "base time trigger node" ) );
-
-            tgn->connect_time_is( motor::share( _time ) );
-
-            // [0;1] - satellite
-            {
-                auto const f0 = tgn->add_filter(
-                    [ & ]( motor::wire::trigger_filter_node_t::filter_data const & d )
-                { return std::fmod( d.time, 1.0f ); }, { .duration = -1.0f } );
-                tgn->connect_signal_is( f0, motor::share( _time ) );
-                _fid_zero_one_satellite = f0;
-            }
-
-            // [0;1] - orbit
-            {
-                auto const fid = tgn->add_filter(
-                    [ & ]( motor::wire::trigger_filter_node_t::filter_data const & d )
-                {
-                    float_t const dur = 5.0f;
-                    return std::fmod( d.time, dur ) / dur;
-                }, { .duration = -1.0f } );
-                tgn->connect_signal_is( fid, motor::share( _time ) );
-                _fid_zero_one_orbit_0 = fid;
-            }
-
-            // [0;1] - orbit
-            {
-                auto const fid = tgn->add_filter(
-                    [ & ]( motor::wire::trigger_filter_node_t::filter_data const & d )
-                {
-                    float_t const dur = 7.0f;
-                    return std::fmod( d.time, dur ) / dur;
-                }, { .duration = -1.0f } );
-                tgn->connect_signal_is( fid, motor::share( _time ) );
-                _fid_zero_one_orbit_1 = fid;
-            }
-
-            // [0;1] - orbit
-            {
-                auto const fid = tgn->add_filter(
-                    [ & ]( motor::wire::trigger_filter_node_t::filter_data const & d )
-                {
-                    float_t const dur = 10.0f;
-                    return std::fmod( d.time, dur ) / dur;
-                }, { .duration = -1.0f } );
-                tgn->connect_signal_is( fid, motor::share( _time ) );
-                _fid_zero_one_orbit_2 = fid;
-            }
-
-            //
-            {
-                auto iter = std::find_if( _animations.begin(), _animations.end(),
-                    [ & ]( auto const & item ) { return item.name == "ring.animation.base"; } );
-
-                if( iter != _animations.end() )
-                {
-                    auto const [ begin_ms, end_ms ] = iter->node->get_time_range_as_pair();
-
-                    if( end_ms > begin_ms )
-                    {
-                        double_t const begin_s = double_t( begin_ms ) / 1000.0;
-                        double_t const length_s = double_t( end_ms - begin_ms ) / 1000.0;
-
-                        auto const id =
-                            tgn->add_filter( [ begin_s, length_s ]( auto const & d ) -> float {
-                            return float( begin_s + std::fmod( double_t( d.time_rel ), length_s ) );
-                        }, { .duration = -1.0f } );
-
-                        iter->node->connect_time_is( tgn->get_signal_os( id ).second );
-
-                        tgn->connect_time_is( motor::share( _time ) );
-                        tgn->connect_signal_is( id, motor::share( _time ) );
-
-                        _f1_pingpong = id;
-                    }
-                }
-            }
-
-            // the plant-sphere animation
-            {
-                auto iter = std::find_if( _animations.begin(), _animations.end(),
-                    [ & ]( auto const & item ) { return item.name == "sphere.rotate"; } );
-
-                if( iter != _animations.end() )
-                {
-                    auto const [ begin_ms, end_ms ] = iter->node->get_time_range_as_pair();
-
-                    if( end_ms > begin_ms )
-                    {
-                        double_t const begin_s = double_t( begin_ms ) / 1000.0;
-                        double_t const length_s = double_t( end_ms - begin_ms ) / 1000.0;
-
-                        auto const id =
-                            tgn->add_filter( [ begin_s, length_s ]( auto const & d ) -> float {
-                            return float( begin_s + std::fmod( double_t( d.time_rel ), length_s ) );
-                        }, { .duration = -1.0f } );
-
-                        iter->node->connect_time_is( tgn->get_signal_os( id ).second );
-
-                        tgn->connect_time_is( motor::share( _time ) );
-                        tgn->connect_signal_is( id, motor::share( _time ) );
-
-                        // save the id?
-                        //_f1_pingpong = id;
-                    }
-                }
-            }
-
-            _time_trigger = motor::move( tgn );
-            _start_node->then( motor::share( _time_trigger ) );
-        }
-
-        // make node connections
-        {
-            auto tfn = motor::shared( motor::wire::trigger_filter_node_t( "2nd time trigger" ) );
-
-            {
-                auto iter = std::find_if( _animations.begin(), _animations.end(),
-                    [ & ]( auto const & item ) { return item.name == "outer.ring.kick"; } );
-
-                if( iter != _animations.end() )
-                {
-                    auto const [ begin_ms, end_ms ] = iter->node->get_time_range_as_pair();
-
-                    if( end_ms > begin_ms )
-                    {
-                        // time
-                        {
-                            double_t const begin_s = double_t( begin_ms ) / 1000.0;
-                            double_t const length_s = double_t( end_ms - begin_ms ) / 1000.0;
-
-                            auto const id =
-                                tfn->add_filter( [ begin_s, length_s ]( auto const & d ) //
-                            {
-                                return float_t(
-                                    begin_s + std::fmod( double_t( d.time_rel ), length_s ) );
-                            }, { .duration = -1.0f } );
-
-                            iter->node->connect_time_is( tfn->get_signal_os( id ).second );
-                            tfn->connect_signal_is( id, motor::share( _time ) );
-                            _kid_short_kick = id;
-                        }
-
-                        // weight
-                        {
-                            auto const id = tfn->add_filter( []( auto const & d ) //
-                            {
-                                auto const zo = d.time_rel / d.duration;
-
-                                // return motor::math::fn< float_t >::pulse( zo, 0.2f, 0.8f );
-                                return std::sin( zo * float_t( std::numbers::pi ) );
-                            }, { .duration = 0.5f } );
-                            iter->node->borrow_weight_is()->set_value( 0.0f );
-                            iter->node->borrow_weight_is()->connect(
-                                tfn->get_signal_os( id ).second );
-                        }
-
-                        tfn->connect_time_is( motor::share( _time ) );
-                    }
-                }
-            }
-
-            _kick_trigger = motor::move( tfn );
-            _start_node->then( motor::share( _kick_trigger ) )
-                ->then( motor::share( _gltf_time_node ) );
-        }
-
-        // attach controllers
-        {
-            _time_trigger->then( motor::share( _gltf_time_node ) );
-        }
-
-        {
-            _gvw.build( _gv, _start_node );
-        }
-    }
-
     //************************************************************************************
-    void_t update_and_test_satellite_attachment(
+    void_t update_state_machine_orbit_and_satellite(
         motor::demo::iscene::update_data_cref_t ud ) noexcept
     {
-        size_t num_attached = 0;
-
         using orbit_t = demos::planet::orbit;
 
         // #1 : update all state machines
         for( auto & o : _orbits )
         {
-            if( num_attached == 3 ) break;
 
             o.tsm.update( ud.relative,
-                [ &o, &ud, &num_attached, this ](
-                    orbit_t::state_machine_t::state_funk_params const & params )
+                [ &o, &ud, this ]( orbit_t::state_machine_t::state_funk_params const & params )
             {
                 if( params.call_type == orbit_t::state_machine_t::call_state::abort )
                     return demos::planet::orbit::result::failed;
@@ -900,12 +695,10 @@ class scene_01_planet : public motor::demo::iscene
                             assert( res == motor::scene::result::ok );
 
                             motor::release( motor::share_unsafe( s.root ) );
-                            o.anchor = nullptr;
-                            s.parent = nullptr ;
+                            s.parent = nullptr;
                         }
 
                         o.satellite_id = size_t( -1 );
-                        --num_attached;
                     }
 
                     return demos::planet::orbit::result::ok;
@@ -926,28 +719,10 @@ class scene_01_planet : public motor::demo::iscene
                     o.satellite_id = s_id;
                     auto & s = _satellites[ s_id ];
 
-                    // search orbit node in scene graph
+                    // attach satellite scene root to orbit anchor
                     {
-                        motor::scene::for_each_node_visitor v(
-                            [ this, s_id, &o, &s ](
-                                motor::scene::for_each_node_visitor::for_each_data const & d )
-                        {
-                            if( d.name == o.name )
-                            {
-                                if( auto * n =
-                                        dynamic_cast< motor::scene::logic_group * >( d.node ) )
-                                {
-                                    n->add_child( motor::share( s.root ) );
-
-                                    o.anchor = n;
-                                    s.parent = n;
-                                }
-
-                                return motor::scene::result::break_traversal;
-                            }
-                            return motor::scene::result::ok;
-                        } );
-                        motor::scene::node_t::traverser( _root ).apply( &v );
+                        o.anchor->add_child( motor::share( s.root ) );
+                        s.parent = o.anchor;
                     }
 
                     // reconnect wire graph
@@ -968,13 +743,10 @@ class scene_01_planet : public motor::demo::iscene
                         if( a.name == "satellite.appear" )
                         {
                             a.weight->set_and_exchange( 1.0f );
-                            
+
                             s.time_clips[ i ]->borrow_duration_is()->set_value( 1.0 );
-                            s.time_clips[ i ]->borrow_start_is()->set_value( 0.0f );
                             s.time_clips[ i ]->set_time_mode(
                                 motor::wire::time_trafo_node_t::time_mode::continuous );
-
-                            
                         }
 
                         if( a.name == "satellite.rotate" )
@@ -982,10 +754,8 @@ class scene_01_planet : public motor::demo::iscene
                             a.weight->set_and_exchange( 1.0f );
 
                             s.time_clips[ i ]->borrow_duration_is()->set_value( 5.0 );
-                            s.time_clips[ i ]->borrow_start_is()->set_value( 0.0f );
                             s.time_clips[ i ]->set_time_mode(
                                 motor::wire::time_trafo_node_t::time_mode::looped );
-                            
                         }
                     }
 #if 0
@@ -1003,7 +773,7 @@ class scene_01_planet : public motor::demo::iscene
                 }
                 else if( params.cur_state == orbit_t::state::visible &&
                          params.call_type == orbit_t::state_machine_t::call_state::enter )
-                {   
+                {
                     if( !o.has_satellite() ) return demos::planet::orbit::result::ok;
 
                     for( auto & a : _satellites[ o.satellite_id ].animations )
@@ -1015,11 +785,12 @@ class scene_01_planet : public motor::demo::iscene
                             a.weight->set_and_exchange( 1.0f );
                         }
                     }
-
                 }
                 else if( params.cur_state == orbit_t::state::disappearing &&
                          params.call_type == orbit_t::state_machine_t::call_state::enter )
                 {
+                    if( !o.has_satellite() ) return demos::planet::orbit::result::ok;
+
                     auto & s = _satellites[ o.satellite_id ];
                     size_t i = size_t( -1 );
                     for( auto & a : s.animations )
@@ -1042,16 +813,6 @@ class scene_01_planet : public motor::demo::iscene
                 return demos::planet::orbit::result::ok;
             } );
         }
-    }
-
-    //************************************************************************************
-    virtual void_t on_release( motor::demo::iscene::on_release_data_in_t ord ) noexcept
-    {
-
-        _reg0 = ord.mmgr->unregister_funk( _reg0 );
-        _reg1 = _own_mmgr->unregister_funk( _reg1 );
-
-        this_t::release_all_objects();
     }
 
     //************************************************************************************
@@ -1088,10 +849,6 @@ class scene_01_planet : public motor::demo::iscene
     {
         if( _update_sync != 2 ) return;
         _update_sync = 0;
-
-        _time_trigger->trigger();
-
-        if( ud.kicks->onset_value() > 0.5f ) _kick_trigger->trigger();
     }
 
     //************************************************************************************
@@ -1099,7 +856,7 @@ class scene_01_planet : public motor::demo::iscene
     {
         _own_mmgr->on_update();
 
-        this_t::update_and_test_satellite_attachment( ud );
+        this_t::update_state_machine_orbit_and_satellite( ud );
 
         this_t::on_update_stage1( ud );
         this_t::on_update_stage2( ud );
@@ -1471,100 +1228,39 @@ class scene_01_planet : public motor::demo::iscene
     virtual void_t on_tool( motor::demo::iscene::on_tool_data_in_t ) noexcept
     {
 
-        // SECTION: cameras
+        if( _cam_id < _cameras.size() &&
+            ImGui::BeginCombo( "Camera", _cameras[ _cam_id ].first.c_str() ) )
         {
-            auto cams = _cc.borrow_cameras();
-            cams.emplace_back( std::make_pair( "sun cam", _sun_cam ) );
-
-            if( cams.size() > 0 )
+            for( size_t i = 0; i < _cameras.size(); ++i )
             {
-                size_t i = 0;
-                static ImGuiComboFlags flags = 0;
-                motor::vector< char const * > items( cams.size() );
-                for( auto const & e : cams )
-                {
-                    items[ i++ ] = e.first.c_str();
-                }
-
-                motor::string_t combo_name = "Scene Camera##" + this_t::name();
-
-                int item_selected_idx = _cam_id != size_t( -1 ) ? int_t( _cam_id ) : 0;
-                const char * combo_preview_value = items[ item_selected_idx ];
-                if( ImGui::BeginCombo( combo_name.c_str(), combo_preview_value, flags ) )
-                {
-                    for( int n = 0; n < items.size(); n++ )
-                    {
-                        const bool is_selected = ( item_selected_idx == n );
-                        if( ImGui::Selectable( items[ n ], is_selected ) ) item_selected_idx = n;
-
-                        // Set the initial focus when opening the combo (scrolling +
-                        // keyboard navigation focus)
-                        if( is_selected ) ImGui::SetItemDefaultFocus();
-                    }
-                    ImGui::EndCombo();
-
-                    _cam_id = size_t( item_selected_idx );
-                }
+                ImGui::PushID( int( i ) );
+                bool const selected = _cam_id == i;
+                if( ImGui::Selectable( _cameras[ i ].first.c_str(), selected ) ) _cam_id = i;
+                if( selected ) ImGui::SetItemDefaultFocus();
+                ImGui::PopID();
             }
+            ImGui::EndCombo();
         }
 
-        // render options
+        ImGui::SeparatorText( "Lighting" );
+        float_t intensity = _light_intensity->get_value();
+        if( ImGui::SliderFloat( "Intensity", &intensity, 1.0f, 100.0f, "%.1f" ) )
+            _light_intensity->set_and_exchange( intensity );
+
+        float_t bias = _bias->get_value();
+        if( ImGui::SliderFloat( "Shadow bias", &bias, 0.0001f, 0.1f, "%.4f" ) )
+            _bias->set_and_exchange( bias );
+
+        ImGui::SeparatorText( "Debug" );
+        ImGui::Checkbox( "Render normals", &_render_normals );
+        ImGui::Checkbox( "Draw debug geometry", &_draw_debug );
+        if( ImGui::Checkbox( "Wire graph", &_show_graph ) && _show_graph ) this_t::rebuild_graph();
+
+        if( !_show_graph ) return;
+        ImGui::SetNextWindowSize( ImVec2( 800, 500 ), ImGuiCond_FirstUseEver );
+        if( ImGui::Begin( "Wire graph##scene.01", &_show_graph ) )
         {
-            if( ImGui::Begin( "Render Options##scene.01" ) )
-            {
-                ImGui::Checkbox( "Render Normals#scene.01", &_render_normals );
-                ImGui::Checkbox( "Draw Debug#scene.01", &_draw_debug );
-            }
-            ImGui::End();
-        }
-
-        // shadow
-        {
-            if( ImGui::Begin( "Shadow Options##scene.01" ) )
-            {
-                {
-                    float_t v = _bias->get_value();
-                    if( ImGui::SliderFloat( "shadow bias##scene.01", &v, 0.0001f, 0.1f ) )
-                    {
-                        _bias->set_and_exchange( v );
-                    }
-                }
-
-                {
-                    float_t v = _light_intensity->get_value();
-                    if( ImGui::SliderFloat( "light intensity##scene.01", &v, 1.0f, 100.0f ) )
-                    {
-                        _light_intensity->set_and_exchange( v );
-                    }
-                }
-            }
-            ImGui::End();
-        }
-
-        {
-            if( ImGui::Begin( "Playground ##scene.01" ) )
-            {
-
-                if( ImGui::Button( "Trigger" ) )
-                {
-                    for( auto & pc : _kick_controllers )
-                    {
-                        pc.kk->trigger();
-                    }
-                }
-            }
-            ImGui::End();
-        }
-
-        // #1 : nodes graph window
-        if( ImGui::Begin( "node graph visualization" ) )
-        {
-            if( ImGui::Button( "Rebuild" ) )
-            {
-                _gvw.clear( _gv );
-                _gvw.build( _gv, _start_node );
-            }
-
+            if( ImGui::Button( "Rebuild" ) ) this_t::rebuild_graph();
             if( _can.begin( "canvas", {} ) )
             {
                 _gv.begin( &_can );
@@ -1574,26 +1270,28 @@ class scene_01_planet : public motor::demo::iscene
             }
         }
         ImGui::End();
-
-#if 0
-        ImGui::Separator();
-
-        // SECTION: Scene Graph
-        {
-            {
-                motor::tool::imgui_node_visitor_t v( motor::move( _selected_node ) );
-                motor::scene::node_t::traverser( _root ).apply( &v );
-                _selected_node = v.move_selected();
-            }
-        }
-#endif
     }
 
   private:
 
+    void_t rebuild_graph( void_t ) noexcept
+    {
+        _gvw.clear( _gv );
+        _gvw.build( _gv, _start_node );
+    }
+
+    //************************************************************************************
+    virtual void_t on_release( motor::demo::iscene::on_release_data_in_t ord ) noexcept
+    {
+        _reg0 = ord.mmgr->unregister_funk( _reg0 );
+        _reg1 = _own_mmgr->unregister_funk( _reg1 );
+
+        this_t::release_all_objects();
+    }
+
     void_t release_cameras( void_t ) noexcept
     {
-        _cc.release();
+        _cam_id = size_t( -1 );
         for( auto & cam : _cameras )
         {
             motor::release( motor::move( cam.second ) );
@@ -1614,8 +1312,6 @@ class scene_01_planet : public motor::demo::iscene
         }
         _node_dump.clear();
 
-        motor::wire::release( motor::move( _time_trigger ) );
-        motor::wire::release( motor::move( _kick_trigger ) );
         motor::wire::inode::disconnect_checked( _start_node );
         motor::wire::inode::disconnect_checked( _end_node );
     }
@@ -1630,27 +1326,13 @@ class scene_01_planet : public motor::demo::iscene
         motor::wire::release( motor::move( _gltf_time_node ) );
         motor::wire::release( motor::move( _merger ) );
 
-        for( auto * n : _node_dump )
-        {
-            motor::release( motor::move( n ) );
-        }
-        _node_dump.clear();
-
-        for( auto & n : _kick_controllers )
-        {
-            motor::release( motor::move( n.kk ) );
-        }
-        _kick_controllers.clear();
-
         motor::release( motor::move( _root_so ) );
         motor::release( motor::move( _final_so ) );
         motor::release( motor::move( _light_so ) );
 
         motor::release( motor::move( _root ) );
-        motor::release( motor::move( _selected ) );
 
         this_t::release_cameras();
-        motor::release( motor::move( _selected_node ) );
 
         this_t::release_node_dump();
 
