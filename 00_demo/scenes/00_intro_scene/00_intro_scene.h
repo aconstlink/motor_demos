@@ -694,6 +694,12 @@ class intro_scene : public motor::demo::iscene
     }
 
     //************************************************************************************
+    motor::gfx::generic_camera_cptr_t borrow_final_camera( void_t ) const noexcept override
+    {
+        return _cam_id < _cameras.size() ? _cameras[ _cam_id ].second : nullptr;
+    }
+
+    //************************************************************************************
     virtual void_t on_render_final_depth_pass( motor::demo::iscene::on_render_data_in_t rd ) noexcept
     {
         if( _cam_id != size_t( -1 ) )

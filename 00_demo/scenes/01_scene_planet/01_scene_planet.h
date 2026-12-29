@@ -281,20 +281,18 @@ class scene_01_planet : public motor::demo::iscene
                 motor::wire::time_trafo_node_t ttn(
                     o.name + ":ttn", motor::wire::time_trafo_node_t::time_mode::looped );
 
-                ttn.borrow_time_is()->connect( motor::share( _time ) );
-                ttn.borrow_duration_is()->set_value( 5.0f );
-                ttn.borrow_start_is()->set_value( 0.0f );
+                ttn.in.time.from( _time );
+                ttn.in.duration.set( 5.0f );
+                ttn.in.start.set( 0.0f );
 
                 o.clip_time = motor::shared( std::move( ttn ) );
                 _start_node->then( motor::share( o.clip_time ) );
 
-                // execution path:
-                // orbit:clip_time -> animation clip wire node
+                // Schedule the orbit clip after its timer.
                 o.clip_time->then( motor::share( iter->node ) );
 
-                // data path:
-                // orbit:clip_time:time_os -> animation clip:time_is
-                iter->node->connect_time_is( o.clip_time->get_time_normalized_os() );
+                // The clip maps the normalized time to its imported range.
+                iter->node->connect_time_is( o.clip_time->out.normalized_time.share() );
 
                 iter->node->set_input_mode_sec_is(
                     motor::scene::animation_clip_node::input_mode::normalized );
@@ -377,19 +375,17 @@ class scene_01_planet : public motor::demo::iscene
                 auto ttn = motor::wire::time_trafo_node_t( prefix + "." + a.name + ":ttn",
                     motor::wire::time_trafo_node_t::time_mode::looped );
 
-                ttn.borrow_time_is()->connect( motor::share( _time ) );
-                ttn.borrow_duration_is()->set_value( 5.0f );
-                ttn.borrow_start_is()->set_value( 0.0f );
+                ttn.in.time.from( _time );
+                ttn.in.duration.set( 5.0f );
+                ttn.in.start.set( 0.0f );
 
                 auto ttn_ = motor::shared( std::move( ttn ) );
                 ttn_->then( motor::share( so.gltf_node ) );
 
-                a.node->connect_time_is( ttn_->get_time_normalized_os() );
+                a.node->connect_time_is( ttn_->out.normalized_time.share() );
                 a.node->set_input_mode_sec_is(
                     motor::scene::animation_clip_node::input_mode::normalized );
 
-                //_start_node->then( motor::share( ttn_ ) )->then( motor::share( a.node ) );
-                // a.node->connect_time_is( ttn_->get_time_local_os() );
                 so.time_clips.emplace_back( motor::move( ttn_ ) );
             }
             // so.merger_node->then( motor::share( _end_node ) );
@@ -457,11 +453,11 @@ class scene_01_planet : public motor::demo::iscene
                     auto ttf = motor::shared( motor::wire::time_trafo_node_t(
                         name + ":ttf", motor::wire::time_trafo_node::time_mode::looped ) );
 
-                    ttf->borrow_duration_is()->set_value( duration );
-                    ttf->borrow_time_is()->connect( motor::share( _time ) );
+                    ttf->in.duration.set( duration );
+                    ttf->in.time.from( _time );
                     _start_node->then( motor::share( ttf ) );
 
-                    iter->node->connect_time_is( ttf->get_time_normalized_os() );
+                    iter->node->connect_time_is( ttf->out.normalized_time.share() );
                     iter->node->set_input_mode_sec_is(
                         motor::scene::animation_clip_node::input_mode::normalized );
                     ttf->then( motor::share( iter->node ) );
@@ -744,7 +740,7 @@ class scene_01_planet : public motor::demo::iscene
                         {
                             a.weight->set_and_exchange( 1.0f );
 
-                            s.time_clips[ i ]->borrow_duration_is()->set_value( 1.0 );
+                            s.time_clips[ i ]->in.duration.set( 1.0f );
                             s.time_clips[ i ]->set_time_mode(
                                 motor::wire::time_trafo_node_t::time_mode::continuous );
                         }
@@ -753,7 +749,7 @@ class scene_01_planet : public motor::demo::iscene
                         {
                             a.weight->set_and_exchange( 1.0f );
 
-                            s.time_clips[ i ]->borrow_duration_is()->set_value( 5.0 );
+                            s.time_clips[ i ]->in.duration.set( 5.0f );
                             s.time_clips[ i ]->set_time_mode(
                                 motor::wire::time_trafo_node_t::time_mode::looped );
                         }
@@ -802,8 +798,8 @@ class scene_01_planet : public motor::demo::iscene
                         {
                             a.weight->set_and_exchange( 1.0f );
 
-                            s.time_clips[ i ]->borrow_duration_is()->set_value( 1.0 );
-                            s.time_clips[ i ]->borrow_start_is()->set_value( ud.relative_seconds );
+                            s.time_clips[ i ]->in.duration.set( 1.0f );
+                            s.time_clips[ i ]->in.start.set( ud.relative_seconds );
 
                             s.time_clips[ i ]->set_time_mode(
                                 motor::wire::time_trafo_node_t::time_mode::continuous );
@@ -1105,6 +1101,12 @@ class scene_01_planet : public motor::demo::iscene
             rd.fe->unuse( motor::graphics::gen4::backend::unuse_type::framebuffer );
         }
 #endif
+    }
+
+    //************************************************************************************
+    motor::gfx::generic_camera_cptr_t borrow_final_camera( void_t ) const noexcept override
+    {
+        return _cam_id < _cameras.size() ? _cameras[ _cam_id ].second : nullptr;
     }
 
     //************************************************************************************
@@ -1453,11 +1455,9 @@ class scene_01_planet : public motor::demo::iscene
                 rss.depth_s.ss.do_depth_write = false;
                 rss.depth_s.ss.compare_funk = motor::graphics::depth_compare::less_equal;
 
+                // The sun pass writes both scene color and a single normal per visible pixel.
                 rss.blend_s.do_change = true;
-                rss.blend_s.ss.do_activate = true;
-                rss.blend_s.ss.blend_func = motor::graphics::blend_function::add;
-                rss.blend_s.ss.dst_blend_factor = motor::graphics::blend_factor::one;
-                rss.blend_s.ss.src_blend_factor = motor::graphics::blend_factor::src_alpha;
+                rss.blend_s.ss.do_activate = false;
 
 #if 0
                 // this is done in the frame restart of the

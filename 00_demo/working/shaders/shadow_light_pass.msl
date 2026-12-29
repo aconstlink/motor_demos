@@ -19,6 +19,7 @@ config shadow_light_pass
         out vec4_t pos : position ;
         out vec2_t tx : texcoord ;
         out vec3_t nrm : normal ;
+        out vec3_t view_nrm : texcoord1 ;
 
         out vec3_t to_cam ;
         out vec3_t to_light ;
@@ -40,11 +41,13 @@ config shadow_light_pass
             //pos.xyz = pos.xyz * 10.0 ;
             out.tx = in.tx ;
             out.pos = proj * view * world * vec4_t( pos, 1.0 ) ;
-            out.nrm = normalize( world * vec4_t( in.nrm, 0.0 ) ).xyz ;
+            vec4_t world_nrm = world * vec4_t( in.nrm, 0.0 ) ;
+            out.nrm = normalize( world_nrm ).xyz ;
+            out.view_nrm = ( view * world_nrm ).xyz ;
             //out.pos = vec4_t( sign( in.pos.xy), 0.0, 1.0 ) ;
 
             out.light_pos = proj_light * view_light * world * vec4_t( in.pos, 1.0 ) ;
-            out.nrm_wrl = (world * vec4_t( in.nrm, 0.0 )).xyz ;
+            out.nrm_wrl = world_nrm.xyz ;
 
             vec3_t wrl_pos = (world * vec4_t( pos, 1.0 )).xyz;
         }
@@ -57,6 +60,7 @@ config shadow_light_pass
 
         in vec2_t tx : texcoord ;
         in vec3_t nrm : normal ;
+        in vec3_t view_nrm : texcoord1 ;
         in vec3_t to_cam ;
         in vec3_t to_light ;
         in vec4_t light_pos ;
@@ -122,6 +126,7 @@ config shadow_light_pass
 
             in_shadow *= ndl ;
             out.color0 = base_color ' vec4_t(ambient_term + (specular + diffuse)*in_shadow,1.0) ;
+            out.color1 = vec4_t( normalize( in.view_nrm ) * 0.5 + 0.5, 1.0 ) ;
            
         }
     }
