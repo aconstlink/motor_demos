@@ -25,6 +25,7 @@
 #include <motor/scene/visitor/camera_collector_visitor.hpp>
 
 #include <motor/wire/kit/trigger_filter_node.hpp>
+#include <motor/wire/kit/update_sync_node.hpp>
 
 #include <motor/collide/3d/transform.hpp>
 #include <motor/graphics/state/render_states.h>
@@ -78,10 +79,7 @@ class scene_01_planet : public motor::demo::iscene
     // the main scene's animations
     motor::vector< motor::format::scene_item::animation_data > _animations;
 
-    // 0: can start parallel work
-    // 1: is in parallel work/has to wait for result
-    // 2: can do serial work after parallel is done
-    std::atomic< size_t > _update_sync = 0;
+    motor::wire::update_sync_node_mtr_t _update_sync = nullptr;
 
     // store all the wire nodes for easier destruction.
     motor::vector< motor::wire::inode_mtr_t > _node_dump;
@@ -193,6 +191,7 @@ class scene_01_planet : public motor::demo::iscene
         _mmgr = oid.mmgr;
         _own_mmgr = motor::shared( motor::gfx::msl_manager_t( motor::share( _db ) ) );
         _gltf_mon = motor::shared( motor::io::monitor_t(), "gltf file monitor" );
+        _update_sync = motor::shared( motor::wire::update_sync_node_t() );
 
         {
             _time = motor::shared( os_float_t( 0.0f ) );
@@ -422,14 +421,7 @@ class scene_01_planet : public motor::demo::iscene
                 motor::log::global_t::error( "scene has no cameras." );
         }
 
-        // update sync node
-        {
-            auto t = motor::shared( motor::wire::funk_node_t( "update sync",
-                [ = ]( motor::wire::funk_node_ptr_t ) { this->_update_sync = 2; } ) );
-
-            _node_dump.emplace_back( motor::share( t ) );
-            _end_node->then( motor::move( t ) );
-        }
+        _end_node->then( motor::share( _update_sync ) );
 
         // make node connections for main scene animations
         {
@@ -812,50 +804,23 @@ class scene_01_planet : public motor::demo::iscene
     }
 
     //************************************************************************************
-    // start parallel work
-    void_t on_update_stage1( motor::demo::iscene::update_data_cref_t ud ) noexcept
+    virtual void_t on_update( motor::demo::iscene::update_data_cref_t ud ) noexcept
     {
+        _own_mmgr->on_update();
+
+        // Both a reload and a timeline rewind can replace edges needed by the last frame.
+        if( !_update_sync->try_begin() ) return;
 
         _gltf_mon->for_each_and_swap(
             [ & ]( motor::io::location_cref_t loc, motor::io::monitor_t::notify const n )
         { this_t::reinit_everything( this_t::name(), loc, ud.mmgr ); } );
 
-        if( _update_sync != 0 ) return;
-        _update_sync = 1;
-
-        {
-            float_t t = ud.relative_seconds;
-            // t = motor::math::fn< float_t >::mod( t, 9.0 );
-            //  t = motor::math::fn<float_t>::abs( t ) ;
-            //  t = 1.0f - t ;
-
-            _time->set_and_exchange( t );
-            _dt->set_and_exchange( ud.cont_dt_sec );
-        }
-
-        {
-            motor::concurrent::global_t::schedule(
-                _start_node->get_task(), motor::concurrent::schedule_type::pool );
-        }
-    }
-
-    //************************************************************************************
-    // do work after parallel work is done.
-    void_t on_update_stage2( motor::demo::iscene::update_data_cref_t ud ) noexcept
-    {
-        if( _update_sync != 2 ) return;
-        _update_sync = 0;
-    }
-
-    //************************************************************************************
-    virtual void_t on_update( motor::demo::iscene::update_data_cref_t ud ) noexcept
-    {
-        _own_mmgr->on_update();
-
         this_t::update_state_machine_orbit_and_satellite( ud );
+        _time->set_and_exchange( ud.relative_seconds );
+        _dt->set_and_exchange( ud.cont_dt_sec );
 
-        this_t::on_update_stage1( ud );
-        this_t::on_update_stage2( ud );
+        motor::concurrent::global_t::schedule(
+            _start_node->get_task(), motor::concurrent::schedule_type::pool );
     }
 
     //************************************************************************************
@@ -1337,6 +1302,7 @@ class scene_01_planet : public motor::demo::iscene
         this_t::release_cameras();
 
         this_t::release_node_dump();
+        motor::wire::release( motor::move( _update_sync ) );
 
         motor::release( motor::move( _sun_cam ) );
 
