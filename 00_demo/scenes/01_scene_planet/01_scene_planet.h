@@ -1228,6 +1228,14 @@ class scene_01_planet : public motor::demo::iscene
         if( ImGui::Begin( "Wire graph##scene.01", &_show_graph ) )
         {
             if( ImGui::Button( "Rebuild" ) ) this_t::rebuild_graph();
+            ImGui::SameLine();
+            if( ImGui::Button( "Fit" ) )
+            {
+                auto const bounds = _gv.calculate_extend();
+                _can.focus_via_rect( bounds.first, bounds.second );
+            }
+            ImGui::SameLine();
+            _gvw.draw_view_modes();
             if( _can.begin( "canvas", {} ) )
             {
                 _gv.begin( &_can );
