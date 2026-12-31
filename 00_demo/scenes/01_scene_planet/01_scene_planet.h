@@ -219,6 +219,7 @@ class scene_01_planet : public motor::demo::iscene
         motor::gfx::msl_manager_mtr_t mmgr ) noexcept
     {
         this_t::release_node_dump();
+        this_t::release_animations();
 
         this_t::init_scene_from_file( prefix, loc, mmgr );
         this_t::init_components( prefix, mmgr );
@@ -468,6 +469,7 @@ class scene_01_planet : public motor::demo::iscene
         // create sun camera and create shadow framebuffer
         {
             motor::gfx::generic_camera_t gcam;
+            motor::release( motor::move( _sun_cam ) );
             _sun_cam = motor::shared( std::move( gcam ) );
 
             _cameras.emplace_back( std::make_pair( "sun cam", motor::share( _sun_cam ) ) );
@@ -1323,6 +1325,19 @@ class scene_01_planet : public motor::demo::iscene
 
         motor::release( motor::move( _pr ) );
 
+        this_t::release_animations();
+    }
+
+    void_t release_animations( void_t ) noexcept
+    {
+        for( auto & o : _orbits )
+        {
+            motor::wire::release( motor::move( o.clip_time ) );
+            o.anchor = nullptr;
+            o.satellite_id = size_t( -1 );
+            o.tsm = {};
+        }
+
         for( auto & a : _animations )
         {
             motor::wire::release( motor::move( a.node ) );
@@ -1332,6 +1347,11 @@ class scene_01_planet : public motor::demo::iscene
 
         for( auto & s : _satellites )
         {
+            for( auto & tc : s.time_clips )
+            {
+                motor::wire::release( motor::move( tc ) );
+            }
+
             motor::wire::release( motor::move( s.gltf_node ) );
             motor::wire::release( motor::move( s.merger_node ) );
             motor::release( motor::move( s.root ) );
